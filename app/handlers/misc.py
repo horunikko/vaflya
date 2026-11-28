@@ -1,12 +1,14 @@
 import os
 import random
 import logging
+import traceback
 from functools import wraps
+from datetime import datetime
 
 from pydantic import BaseModel
 
 from aiogram import Bot
-from aiogram.types import InlineKeyboardMarkup, FSInputFile
+from aiogram.types import InlineKeyboardMarkup, FSInputFile, BufferedInputFile
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 
@@ -14,6 +16,7 @@ from config import config
 
 
 logger = logging.getLogger(__name__)
+bot = Bot(token=config.telegram.token)
 
 
 class UserStats(BaseModel):
@@ -23,6 +26,22 @@ class UserStats(BaseModel):
     expire_time: str | int
     devices: str | int
     text: str
+
+
+async def _send_error_file(exc: Exception, bot: Bot, caption: str) -> None:
+    """Отправляет traceback как .txt файл в чат с логами"""
+    tb_text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    file = BufferedInputFile(tb_text.encode("utf-8"), filename="error.txt")
+
+    try:
+        await bot.send_document(
+            chat_id=config.telegram.log_chat_id,
+            message_thread_id=config.telegram.log_errors_topic_id,
+            document=file,
+            caption=caption
+        )
+    except Exception:
+        logger.error("Не удалось отправить файл с ошибкой", exc_info=True)
 
 
 def errors_loging(func):
@@ -41,9 +60,11 @@ def errors_loging(func):
                 return
             else:
                 logger.error("Произошла непредвиденная ошибка:", exc_info=True)
+                await _send_error_file(e)
 
         except Exception as e:
             logger.error("Произошла непредвиденная ошибка:", exc_info=True)
+            await _send_error_file(e)
 
     return wrapper
 
