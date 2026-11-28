@@ -2,7 +2,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from remnawave import RemnawaveSDK
 from remnawave.models import CreateUserBodyDto, UpdateUserBodyDto, DeleteUserAllHwidDeviceRequestDto, UserResponseDto
-from remnawave.exceptions.general import NotFoundError
+from remnawave.exceptions.general import NotFoundError, UnauthorizedError
 
 from config import config
 from database.db import database
@@ -28,7 +28,17 @@ class Remnawave:
         self.panel_url = panel_url
         self.hwid_limit = None
 
-        self.sdk = RemnawaveSDK(base_url=self.panel_url, token=self.token)
+        self.sdk = RemnawaveSDK(
+            base_url=self.panel_url, 
+            token=self.token
+        )
+
+
+    async def get_version(self) -> str:
+        try:
+            return (await self.sdk.system.get_metadata()).version
+        except UnauthorizedError:
+            logger.error("Невалидный токен панели!")
 
 
     async def expire_day(self, notify_days: list[int], end_notify: bool = False) -> list[str]:
