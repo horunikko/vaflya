@@ -8,3 +8,7 @@ venv/
 *.jpg
 tokens.json
 *.db
+*.txt
+!requirements.txt
+!README.txt
+!version.txt
