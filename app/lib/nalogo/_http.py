@@ -132,7 +132,7 @@ class AsyncHTTPClient:
             request_kwargs["json"] = json_data
 
         async with httpx.AsyncClient(
-                proxies=self.proxy if self.proxy else None
+                proxy=self.proxy if self.proxy else None
             ) as client:
             
             # Initial request

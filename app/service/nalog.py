@@ -31,7 +31,7 @@ async def create_simple_receipt(month: int, user_id: str, sub_count: int = 1):
     if sub_count > 1:
         add_text = f"{sub_count} подписок"
 
-    for att in range(1, 4):
+    for att in range(3):
         try:
             result = await client.income().create(
                 name=f"Оплата {add_text} на {month} месяц{suffix[str(month)]}. ID пользователя: {user_id}",
