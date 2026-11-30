@@ -1,6 +1,7 @@
 import aiosqlite
 import base64
 from pydantic import BaseModel
+from typing import AsyncIterator
 
 
 def gen_ref_code(tg_id: int | str) -> str:
@@ -28,7 +29,7 @@ class Users:
         username: str | None = None, 
         referral_from: str | None = None,
         has_user_sub: int | None = None
-    ):
+    ) -> None:
         """Создаёт запись о пользователе в бд, либо обновляет его"""
         async with aiosqlite.connect(self.database.path) as db:
 
@@ -195,3 +196,23 @@ class Users:
                 (telegram_id,)
             )
             await db.commit()
+
+
+    async def iter_payed_user_ids(self, batch_size: int = 100) -> AsyncIterator[int]:
+        last_id = 0
+        while True:
+            async with aiosqlite.connect(self.database.path) as db:
+                async with db.execute(
+                    "SELECT telegram_id FROM users "
+                    "WHERE has_payed_sub = 1 AND telegram_id > ? "
+                    "ORDER BY telegram_id LIMIT ?",
+                    (last_id, batch_size),
+                ) as cursor:
+                    rows = await cursor.fetchall()
+
+            if not rows:
+                break
+
+            for (telegram_id,) in rows:
+                yield telegram_id
+            last_id = rows[-1][0]
