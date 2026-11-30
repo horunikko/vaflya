@@ -3,12 +3,12 @@ from aiogram import F, Router, Bot
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup
 
-from handlers.misc import choose_action, day_word, sub_action, suffix, price_list, errors_loging, UserStats
+from handlers.misc import choose_action, day_word, sub_action, suffix, price_list, errors_logging, UserStats
 
 from service.remna import remna
 from payment.yookassa import create_payment
 
-from database.db import database
+from database import database
 from config import config
 
 
@@ -19,7 +19,7 @@ return_url = config.yookassa.return_url
 
 # главное меню подписок по кнопке Подписки
 @router.callback_query(F.data == 'subs')
-@errors_loging
+@errors_logging
 async def subs_menu(callback: CallbackQuery):
     await callback.answer(cache_time=1)
     tg_id = str(callback.from_user.id)
@@ -69,7 +69,7 @@ async def subs_menu(callback: CallbackQuery):
 
 # кнопка Прокси (работает только если указан tg_proxy)
 @router.callback_query(F.data == 'proxy')
-@errors_loging
+@errors_logging
 async def proxy(callback: CallbackQuery):
     await callback.answer(cache_time=1)
     builder = InlineKeyboardBuilder()
@@ -95,7 +95,7 @@ async def proxy(callback: CallbackQuery):
 
 # кнопка Мои подписки
 @router.callback_query(F.data == 'get_subs')
-@errors_loging
+@errors_logging
 async def get_subs(callback: CallbackQuery):
     tg_id = str(callback.from_user.id)
     subs_list: list[UserStats] = await remna.user_stats(tg_id=tg_id)
@@ -131,7 +131,7 @@ async def get_subs(callback: CallbackQuery):
 
 # кнопка управления выбранной подпиской
 @router.callback_query(F.data.startswith("sub_action_"))
-@errors_loging
+@errors_logging
 async def sub_control(callback: CallbackQuery):
     username = callback.data.removeprefix('sub_action_')
     subs_list: list[UserStats] = await remna.user_stats(username=username)
@@ -146,7 +146,7 @@ async def sub_control(callback: CallbackQuery):
 
 # кнопка управления устройствами
 @router.callback_query(F.data.startswith("device_"))
-@errors_loging
+@errors_logging
 async def device_control(callback: CallbackQuery):
     await callback.answer(cache_time=1)
     rw_id = callback.data.removeprefix('device_')
@@ -175,7 +175,7 @@ async def device_control(callback: CallbackQuery):
 
 # кнопка Сбросить устройства
 @router.callback_query(F.data.startswith("delete_device_"))
-@errors_loging
+@errors_logging
 async def delete_device(callback: CallbackQuery):
     rw_id = callback.data.removeprefix('delete_device_')
     await remna.delete_devices(rw_id=rw_id)
@@ -198,7 +198,7 @@ async def delete_device(callback: CallbackQuery):
 
 # кнопка Купить подписку. выполняется если у клиента уже есть подписка
 @router.callback_query(F.data == "is_buy")
-@errors_loging
+@errors_logging
 async def is_buy(callback: CallbackQuery):
     builder = InlineKeyboardBuilder()
 
@@ -259,7 +259,7 @@ def time_choose(username: str | int) -> InlineKeyboardMarkup:
 
 # продление или покупка подписки
 @router.callback_query(F.data.startswith("month_"))
-@errors_loging
+@errors_logging
 async def renewal_month(callback: CallbackQuery):
     await callback.answer(cache_time=1)
     username = callback.data.removeprefix('month_')
@@ -273,7 +273,7 @@ async def renewal_month(callback: CallbackQuery):
 
 # предварительное соглашение с пользователем перед оплатой
 @router.callback_query(F.data.startswith('agreement_'))
-@errors_loging
+@errors_logging
 async def buy_month(callback: CallbackQuery):
     full = callback.data.removeprefix('agreement_')
     text = ''
@@ -342,7 +342,7 @@ async def buy_month(callback: CallbackQuery):
 
 # создание платежа
 @router.callback_query(F.data.startswith('upay_'))
-@errors_loging
+@errors_logging
 async def upay(callback: CallbackQuery, bot_info):
     await callback.answer(cache_time=1)
     await callback.message.edit_caption(
@@ -400,7 +400,7 @@ async def upay(callback: CallbackQuery, bot_info):
 
 # кнопка Пробный период. Спрашивается, уверен ли пользователь
 @router.callback_query(F.data == 'AYS') # are you sure (дофига англичанин, да)
-@errors_loging
+@errors_logging
 async def ays(callback: CallbackQuery):
     builder = InlineKeyboardBuilder()
     text = '<tg-emoji emoji-id="5258474669769497337">❗️</tg-emoji> У вас уже есть подписка, пробный период недоступен!'
@@ -431,7 +431,7 @@ async def ays(callback: CallbackQuery):
 
 # выдача пробной подписки
 @router.callback_query(F.data == 'test_period')
-@errors_loging
+@errors_logging
 async def test_period(callback: CallbackQuery, bot: Bot):
     tg_id = str(callback.from_user.id)
     username = callback.from_user.username if callback.from_user.username else tg_id

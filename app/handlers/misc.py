@@ -44,7 +44,7 @@ async def _send_error_file(exc: Exception, bot: Bot, caption: str) -> None:
         logger.error("Не удалось отправить файл с ошибкой", exc_info=True)
 
 
-def errors_loging(func):
+def errors_logging(func):
     @wraps(func)
     async def wrapper(*args, **kwargs):
 

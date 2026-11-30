@@ -7,7 +7,7 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from config import config
-from handlers.misc import instruction, errors_loging, info_kb, read_file, info_text
+from handlers.misc import instruction, errors_logging, info_kb, read_file, info_text
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -47,7 +47,7 @@ manual_kb = create_manual_kb(instruction)
 
 # кнопка Информация в главном меню
 @router.callback_query(F.data == 'info_menu')
-@errors_loging
+@errors_logging
 async def info_menu(callback: CallbackQuery):
     await callback.answer(cache_time=1)
     await callback.message.edit_caption(
@@ -59,7 +59,7 @@ async def info_menu(callback: CallbackQuery):
 
 # кнопка Инструкция
 @router.callback_query(F.data == 'manual')
-@errors_loging
+@errors_logging
 async def manual(callback: CallbackQuery):
         await callback.answer(cache_time=1)
         await callback.message.edit_caption(
@@ -71,7 +71,7 @@ async def manual(callback: CallbackQuery):
 
 # сама по себе инструкция
 @router.callback_query(F.data.startswith('manual_'))
-@errors_loging
+@errors_logging
 async def manual_android(callback: CallbackQuery):
     device = callback.data.removeprefix('manual_')
 
@@ -98,7 +98,7 @@ async def manual_android(callback: CallbackQuery):
 
 # кнопка О тарифе
 @router.callback_query(F.data == 'info')
-@errors_loging
+@errors_logging
 async def info(callback: CallbackQuery):
     builder = InlineKeyboardBuilder()
     builder.button(

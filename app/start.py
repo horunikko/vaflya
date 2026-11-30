@@ -30,7 +30,7 @@ UPDATE_URL_CHECK = "https://raw.githubusercontent.com/horunikko/Vaflya/main/vers
 
 
 from handlers.menu import push
-from database.db import database
+from database import database
 from payment.webhook import yookassa_webhook
 from config import config
 from service.remna import remna

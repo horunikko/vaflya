@@ -6,7 +6,7 @@ from config import config
 from service.nalog import create_simple_receipt
 from handlers.misc import day_word, suffix, get_random_photo, send_to_user
 from service.remna import remna
-from database.db import database
+from database import database
 
 from .payment_misc import kb, ref_kb, WebhookData
 

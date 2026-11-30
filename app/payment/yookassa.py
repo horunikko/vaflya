@@ -3,7 +3,7 @@ import logging
 import aiohttp
 from uuid import uuid4
 
-from database.db import database
+from database import database
 from config import config
 
 from handlers.misc import suffix, price_list

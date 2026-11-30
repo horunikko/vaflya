@@ -5,7 +5,7 @@ from remnawave.models import CreateUserBodyDto, UpdateUserBodyDto, DeleteUserAll
 from remnawave.exceptions.general import NotFoundError, UnauthorizedError
 
 from config import config
-from database.db import database
+from database import database
 
 from handlers.misc import UserStats
 

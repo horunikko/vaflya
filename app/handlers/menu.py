@@ -8,10 +8,10 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.utils.formatting import TextMention, Text
 from aiogram.fsm.context import FSMContext
 
-from handlers.misc import inline_start, day_word, get_random_photo, errors_loging, send_to_user
+from handlers.misc import inline_start, day_word, get_random_photo, errors_logging, send_to_user
 from service.remna import remna
 
-from database.db import database
+from database import database
 from config import config
 
 
@@ -60,7 +60,7 @@ async def push(bot: Bot) -> None:
 
 # менюшка командная
 @router.message(CommandStart())
-@errors_loging
+@errors_logging
 async def get_start(message: Message, command: CommandObject, bot_info, state: FSMContext):
     await state.clear()
 
@@ -116,7 +116,7 @@ async def get_start(message: Message, command: CommandObject, bot_info, state: F
 
 # менюшка. для вызова из под кнопок "меню" и "назад"
 @router.callback_query(F.data == 'menu')
-@errors_loging
+@errors_logging
 async def cb_menu(callback: CallbackQuery, bot_info, state: FSMContext):
     await state.clear()
 
