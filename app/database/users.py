@@ -12,7 +12,7 @@ def gen_ref_code(tg_id: int | str) -> str:
 class UserModel(BaseModel):
     telegram_id: int
     username: str | None
-    referral_from: str | None
+    referral_from: int | None
     referral_code: str
     referral_count: int
     has_payed_sub: int | None
@@ -27,7 +27,7 @@ class Users:
         self,
         tg_id: int, 
         username: str | None = None, 
-        referral_from: str | None = None,
+        referral_from: int | None = None,
         has_user_sub: int | None = None
     ) -> None:
         """Создаёт запись о пользователе в бд, либо обновляет его"""
@@ -142,8 +142,8 @@ class Users:
 
                 row = await cursor.fetchone()
 
-                return row[0] if row else None
-            
+                return int(row[0]) if row and row[0] is not None else None
+
 
     async def update_ref_count(self, telegram_id: int, count: int | None = 1) -> None:
         """Обновляет количество пришедших людей по рефке у юзера"""
@@ -159,7 +159,7 @@ class Users:
             await db.commit()
 
     
-    async def get_username(self, telegram_id: str) -> int | None:
+    async def get_username(self, telegram_id: int) -> str | None:
         """Возвращает username по telegram_id"""
         async with aiosqlite.connect(self.database.path) as db:
 

@@ -21,7 +21,7 @@ class Database:
             CREATE TABLE IF NOT EXISTS users (
                 telegram_id INTEGER PRIMARY KEY,
                 username TEXT,
-                referral_from TEXT,
+                referral_from INTEGER,
                 referral_code TEXT UNIQUE,
                 referral_count INTEGER DEFAULT 0,
                 has_payed_sub INTEGER
