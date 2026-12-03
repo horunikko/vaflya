@@ -16,7 +16,6 @@ from config import config
 
 
 logger = logging.getLogger(__name__)
-bot = Bot(token=config.telegram.token)
 
 
 class UserStats(BaseModel):
@@ -28,8 +27,11 @@ class UserStats(BaseModel):
     text: str
 
 
-async def _send_error_file(exc: Exception, bot: Bot, caption: str) -> None:
+async def _send_error_file(exc: Exception, bot: Bot | None, caption: str) -> None:
     """Отправляет traceback как .txt файл в чат с логами"""
+    if not config.telegram.log_chat_id or bot is None:
+        return
+
     tb_text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
     file = BufferedInputFile(tb_text.encode("utf-8"), filename="error.txt")
 
@@ -38,7 +40,7 @@ async def _send_error_file(exc: Exception, bot: Bot, caption: str) -> None:
             chat_id=config.telegram.log_chat_id,
             message_thread_id=config.telegram.log_errors_topic_id,
             document=file,
-            caption=caption
+            caption=caption[:1024]
         )
     except Exception:
         logger.error("Не удалось отправить файл с ошибкой", exc_info=True)
@@ -60,11 +62,13 @@ def errors_logging(func):
                 return
             else:
                 logger.error("Произошла непредвиденная ошибка:", exc_info=True)
-                await _send_error_file(e)
+                bot_instance = kwargs.get("bot") or (getattr(args[0], "bot", None) if args else None)
+                await _send_error_file(e, bot=bot_instance, caption=f"Ошибка в {func.__name__}: {type(e).__name__}: {e}")
 
         except Exception as e:
             logger.error("Произошла непредвиденная ошибка:", exc_info=True)
-            await _send_error_file(e)
+            bot_instance = kwargs.get("bot") or (getattr(args[0], "bot", None) if args else None)
+            await _send_error_file(e, bot=bot_instance, caption=f"Ошибка в {func.__name__}: {type(e).__name__}: {e}")
 
     return wrapper
 
@@ -227,10 +231,24 @@ def day_word(days: int, iskl: bool | None = None) -> str:
 
 def get_random_photo() -> str:
     """Возвращает путь случайного файла из папки photos"""
-    files = [photo for photo in os.listdir("app/menu_photos")]
+    photos_dir = "app/menu_photos"
+    allowed_ext = (".png", ".jpg", ".jpeg", ".webp")
+
+    if not os.path.isdir(photos_dir):
+        logger.error("Для работы бота обязательна картинка!")
+        raise FileNotFoundError("Для работы бота обязательна картинка!")
+
+    files = [
+        photo for photo in os.listdir(photos_dir)
+        if photo.lower().endswith(allowed_ext) and os.path.isfile(os.path.join(photos_dir, photo))
+    ]
+
+    if not files:
+        logger.error("Для работы бота обязательна картинка!")
+        raise FileNotFoundError("Для работы бота обязательна картинка!")
 
     file = random.choice(files)
-    return os.path.join("app/menu_photos", file)
+    return os.path.join(photos_dir, file)
 
 
 def read_file(file: str) -> str | None:
@@ -303,7 +321,7 @@ def if_info(info_text) -> InlineKeyboardMarkup | None:
     )
     if not x:
         return None
-    return kb_builder.adjust(int(x//2)).as_markup()
+    return kb_builder.adjust(max(1, x // 2)).as_markup()
 
 
 suffix = {

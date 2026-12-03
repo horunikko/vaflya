@@ -39,7 +39,7 @@ async def subs_menu(callback: CallbackQuery):
             style='primary',
             icon_custom_emoji_id='5258513401784573443'
         )
-    else:
+    elif config.subscription.trial_days:
         builder.button(
             text='Пробный период', 
             callback_data='AYS',
@@ -404,8 +404,10 @@ async def upay(callback: CallbackQuery, bot_info):
 async def ays(callback: CallbackQuery):
     builder = InlineKeyboardBuilder()
     text = '<tg-emoji emoji-id="5258474669769497337">❗️</tg-emoji> У вас уже есть подписка, пробный период недоступен!'
-    
-    if not await remna.user_name(tg_id=str(callback.from_user.id)):
+
+    if not config.subscription.trial_days:
+        text = '<tg-emoji emoji-id="5258474669769497337">❗️</tg-emoji> Пробный период сейчас недоступен!'
+    elif not await remna.user_name(tg_id=str(callback.from_user.id)):
         text = f'Пробный период действует {config.subscription.trial_days} {day_word(config.subscription.trial_days)} и позволяет оценить качество наших услуг.\n\n'\
                 '<tg-emoji emoji-id="5258474669769497337">❗️</tg-emoji> Он доступен только для новых пользователей и может быть активирован только один раз'
         builder.button(
@@ -433,6 +435,10 @@ async def ays(callback: CallbackQuery):
 @router.callback_query(F.data == 'test_period')
 @errors_logging
 async def test_period(callback: CallbackQuery, bot: Bot):
+    if not config.subscription.trial_days:
+        await callback.answer(text='Пробный период сейчас недоступен!', show_alert=True)
+        return
+
     tg_id = str(callback.from_user.id)
     username = callback.from_user.username if callback.from_user.username else tg_id
     sub = await remna.create_user(
@@ -440,7 +446,8 @@ async def test_period(callback: CallbackQuery, bot: Bot):
         tg_id=tg_id, 
         days=config.subscription.trial_days, 
         traffic=config.subscription.trial_traffic,
-        device_limit=config.subscription.trial_devices
+        device_limit=config.subscription.trial_devices,
+        squad_uuid=config.subscription.trial_squad_uuid
     )
 
     builder = InlineKeyboardBuilder()

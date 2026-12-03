@@ -8,7 +8,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.utils.formatting import TextMention, Text
 from aiogram.fsm.context import FSMContext
 
-from handlers.misc import inline_start, day_word, get_random_photo, errors_logging, send_to_user
+from handlers.misc import inline_start, day_word, get_random_photo, errors_logging, send_to_user, _send_error_file
 from service.remna import remna
 
 from database import database
@@ -40,21 +40,31 @@ async def push(bot: Bot) -> None:
     """Каждый час пытается выслать уведомление пользователю об окончании подписки"""
     await asyncio.sleep(100)
     while True:
-        grouped_users = await remna.expire_day(notify_days=config.telegram.notify_days, end_notify=config.telegram.sub_end_notify)
+        try:
+            grouped_users = await remna.expire_day(notify_days=config.telegram.notify_days, end_notify=config.telegram.sub_end_notify)
 
-        for day, user_info in grouped_users.items():
-            for user in user_info:
+            for day, user_info in grouped_users.items():
+                for user in user_info:
 
-                if day == 0:
-                    text = f'<tg-emoji emoji-id="5258474669769497337">❗️</tg-emoji> Подписка {user["username"]} истекла!\n\nДля продолжения пользования сервисом продлите подписку!'
-                else:
-                    text = f'<tg-emoji emoji-id="5258258882022612173">⏳</tg-emoji> Подписка {user["username"]} истекает через {day} {day_word(day)}! Не забудьте продлить её!'
+                    if day == 0:
+                        text = f'<tg-emoji emoji-id="5258474669769497337">❗️</tg-emoji> Подписка {user["username"]} истекла!\n\nДля продолжения пользования сервисом продлите подписку!'
+                    else:
+                        text = f'<tg-emoji emoji-id="5258258882022612173">⏳</tg-emoji> Подписка {user["username"]} истекает через {day} {day_word(day)}! Не забудьте продлить её!'
 
-                await send_to_user(bot=bot, user=user["tg_id"], text=text, kb=push_kb(user["username"]))
+                    await send_to_user(bot=bot, user=user["tg_id"], text=text, kb=push_kb(user["username"]))
 
-                logger.info(f'Пользователь {user["username"]} уведомлён')
-                await asyncio.sleep(1)
-            
+                    logger.info(f'Пользователь {user["username"]} уведомлён')
+                    await asyncio.sleep(1)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.exception("Ошибка в фоновой задаче уведомлений")
+            await _send_error_file(
+                e,
+                bot=bot,
+                caption=f"Ошибка в фоновой задаче уведомлений: {type(e).__name__}: {e}"
+            )
+
         await asyncio.sleep(3600)
 
 
@@ -71,7 +81,7 @@ async def get_start(message: Message, command: CommandObject, bot_info, state: F
 
     caption = f'<b><tg-emoji emoji-id="5258501105293205250">👏</tg-emoji> Вас приветствует {bot_info.first_name} !</b>\n\n<i>Выберите действие кнопками ниже</i>'
 
-    if ref_code:
+    if ref_code and config.subscription.ref_bonus_days:
         if await database.users.has_payed_sub(tg_id):
             await message.answer(
                 text='<tg-emoji emoji-id="5260412365739925015">🚫</tg-emoji> '
