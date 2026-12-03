@@ -41,12 +41,18 @@ class Remnawave:
             logger.error("Невалидный токен панели!")
 
 
-    async def expire_day(self, notify_days: list[int], end_notify: bool = False) -> list[str]:
+    async def expire_day(self, notify_days: list[int] | None, end_notify: bool = False) -> dict[int, list[dict[str, str]]]:
         """Возвращает список из telegram id пользователей, чья подписка истекает через {days} дней"""
         start = 0
-        notify_days = sorted(notify_days + [0]) if end_notify else sorted(notify_days)
+        days_list = list(notify_days or [])
+        if end_notify and 0 not in days_list:
+            days_list.append(0)
+        days_list = sorted(days_list)
 
-        result: dict[int, list[dict[str, str]]] = {day: [] for day in notify_days}
+        if not days_list:
+            return {}
+
+        result: dict[int, list[dict[str, str]]] = {day: [] for day in days_list}
         now = datetime.now(timezone.utc)
         
         while True:
@@ -61,13 +67,13 @@ class Remnawave:
                 sub_days = await database.notifications.get_days(user.username)
                 final_day = None
                 
-                for day in notify_days:
+                for day in days_list:
                     if now + timedelta(days=day) >= user.expire_at:
                         final_day = day
                         break
                 
                 if final_day is not None and (sub_days is None or final_day < sub_days):
-                    result[day].append({"tg_id": user.telegram_id, "username": user.username})
+                    result[final_day].append({"tg_id": user.telegram_id, "username": user.username})
                     await database.notifications.create_or_update(username=user.username, notify_days=final_day)
 
             start += 25
@@ -96,7 +102,7 @@ class Remnawave:
             devices = user.hwid_device_limit
 
         is_active = user.status.lower() == 'active'
-        status = _emoji("5260342697075416641", "✅") if is_active else _emoji("5260342697075416641", "❌")
+        status = _emoji("5260416304224936047", "✅") if is_active else _emoji("5260342697075416641", "❌")
 
         expire_time = INF if user.expire_at.year >= 2099 else user.expire_at.strftime('%d.%m.%Y')
 
@@ -162,7 +168,8 @@ class Remnawave:
         month: int | None = 0, 
         days: int | None = 0, 
         traffic: int | None = None, 
-        device_limit: int | None = None
+        device_limit: int | None = None,
+        squad_uuid: str | None = None
     ) -> str:
         """Создаёт подписку и возвращает её url"""
         end_date = datetime.now(timezone.utc) + timedelta(days=30*month) + timedelta(days=days)
@@ -181,13 +188,14 @@ class Remnawave:
                 break
 
         traffic = traffic * 1024 * 1024 * 1024 if traffic is not None else None
+        target_squad = squad_uuid or config.subscription.base_squad_uuid
 
         new_user = await self.sdk.users.create_user(
             CreateUserBodyDto(
                 username=res_user,
                 telegram_id=str(tg_id),
                 expire_at=end_date,
-                active_internal_squads=[config.subscription.base_squad_uuid],
+                active_internal_squads=[target_squad],
                 traffic_limit_strategy="MONTH",
                 traffic_limit_bytes=traffic,
                 hwid_device_limit=device_limit
@@ -201,15 +209,13 @@ class Remnawave:
         month: int | None = 0, 
         days: int | None = 0, 
         traffic: int | None = None, 
-        device_limit: int | None = None
+        device_limit: int | None = None,
+        squad_uuid: str | None = None
     ) -> str:
         """Обновляет подписку по её {uuid} на {month} месяцев и возвращает её название"""
         user = await self.sdk.users.get_user_by_username(username=username)
 
         traffic = traffic * 1024 * 1024 * 1024 if traffic is not None else None
-
-        global_limit = await self.sdk.subscriptions_settings.get_settings()
-        device_limit = device_limit if device_limit == 0 else global_limit.hwid_settings.fallback_device_limit
 
         # проверяем, истекла ли подписка
         if user.expire_at < datetime.now(timezone.utc):
@@ -223,7 +229,8 @@ class Remnawave:
                 expire_at=new_expire,
                 traffic_limit_strategy="MONTH",
                 traffic_limit_bytes=traffic,
-                hwid_device_limit=device_limit
+                hwid_device_limit=device_limit,
+                active_internal_squads=[squad_uuid] if squad_uuid else None
             )
         )
         return user.username
