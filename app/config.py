@@ -1,6 +1,7 @@
+from typing import Annotated
 from uuid import UUID
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from pydantic import field_validator, HttpUrl, AnyUrl, model_validator, Field, BaseModel
 
 
@@ -10,7 +11,7 @@ class Telegram(BaseSettings):
     support_link: HttpUrl | None = None
     channel_link: HttpUrl | None = None
 
-    admin_ids: list[int] | None = None
+    admin_ids: Annotated[list[int], NoDecode] = Field(default_factory=list)
 
     proxy: AnyUrl | None = None
 
@@ -30,9 +31,11 @@ class Telegram(BaseSettings):
     @field_validator('admin_ids', mode='before')
     def list_ids(cls, value):
         if not value:
-            return None
+            return []
+        if isinstance(value, list):
+            return [int(x) for x in value]
 
-        return [int(x) for x in value.strip().split(',')]
+        return [int(x.strip()) for x in str(value).split(',') if x.strip()]
     
 
     @field_validator('channel_link', "support_link", "proxy", mode='before')
@@ -57,7 +60,7 @@ class Telegram(BaseSettings):
         if '.' not in value:
             raise ValueError(f"Неправильный формат ссылки {value} !")
         
-        if value.startswith('https://'):
+        if value.startswith(('https://', 'http://')):
             return value
         
         return f'https://{value}'
@@ -89,17 +92,24 @@ class Telegram(BaseSettings):
         return result
 
 
-    @field_validator('support_link', 'channel_link', 'privacy_url', 'terms_url', mode='after')
+    @field_validator('support_link', 'channel_link', 'proxy', 'privacy_url', 'terms_url', mode='after')
     def url_to_str(cls, value):
         if not value:
             return
         return str(value)
 
 
-    @field_validator('log_chat_id', 'log_payment_topic_id', 'log_trial_topic_id', 'log_errors_topic_id', 'sub_end_notify', mode='before')
+    @field_validator('log_chat_id', 'log_payment_topic_id', 'log_trial_topic_id', 'log_errors_topic_id', mode='before')
     def empty_to_none(cls, value):
         if not value:
             return None
+        return value
+
+
+    @field_validator('sub_end_notify', mode='before')
+    def empty_to_false(cls, value):
+        if not value:
+            return False
         return value
     
 
@@ -244,7 +254,7 @@ class Price(BaseSettings):
 
 class Nalogo(BaseSettings):
     active: bool = False
-    inn: int | None = None
+    inn: str | None = None
     password: str | None = None
     proxy: str | None = None
 
@@ -255,17 +265,28 @@ class Nalogo(BaseSettings):
             return False
         return value
 
-    @field_validator('inn', 'password', 'proxy', mode='before')
+    @field_validator('password', 'proxy', mode='before')
     def empty_to_none(cls, value: str | None):
         if not value:
             return None
+        return value
+
+    @field_validator('inn', mode='before')
+    def validate_inn(cls, value: str | int | None):
+        if not value:
+            return None
+        value = str(value).strip()
+        if not value:
+            return None
+        if not value.isdigit():
+            raise ValueError("NALOGO_INN должен содержать только цифры")
         return value
 
 
     @model_validator(mode="after")
     def validate_active(self):
         if self.active:
-            if self.inn is None:
+            if not self.inn:
                 raise ValueError("Укажите NALOGO_INN")
 
             if not self.password:
