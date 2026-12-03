@@ -55,6 +55,7 @@ class Client:
             base_url=base_url,
             storage_path=storage_path,
             device_id=device_id,
+            proxy=proxy,
         )
 
         # Initialize HTTP client with auth middleware

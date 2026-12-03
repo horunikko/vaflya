@@ -40,12 +40,14 @@ class AuthProviderImpl(AuthProvider):
         base_url: str = "https://lknpd.nalog.ru/api",
         storage_path: str | None = None,
         device_id: str | None = None,
+        proxy: str | None = None,
     ):
         self.base_url_v1 = f"{base_url}/v1"
         self.base_url_v2 = f"{base_url}/v2"
         self.storage_path = storage_path
         self.device_id = device_id or generate_device_id()
         self.device_info = DeviceInfo(sourceDeviceId=self.device_id)
+        self.proxy = proxy
         self._token_data: dict[str, Any] | None = None
 
         # Default headers similar to PHP Authenticator
@@ -130,7 +132,7 @@ class AuthProviderImpl(AuthProvider):
             "deviceInfo": self.device_info.model_dump(),
         }
 
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(proxy=self.proxy if self.proxy else None) as client:
             response = await client.post(
                 f"{self.base_url_v1}/auth/lkfl",
                 json=request_data,
@@ -165,7 +167,7 @@ class AuthProviderImpl(AuthProvider):
             "requireTpToBeActive": True,
         }
 
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(proxy=self.proxy if self.proxy else None) as client:
             response = await client.post(
                 f"{self.base_url_v2}/auth/challenge/sms/start",
                 json=request_data,
@@ -202,7 +204,7 @@ class AuthProviderImpl(AuthProvider):
             "deviceInfo": self.device_info.model_dump(),
         }
 
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(proxy=self.proxy if self.proxy else None) as client:
             response = await client.post(
                 f"{self.base_url_v1}/auth/challenge/sms/verify",
                 json=request_data,
@@ -235,7 +237,7 @@ class AuthProviderImpl(AuthProvider):
         }
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(proxy=self.proxy if self.proxy else None) as client:
                 response = await client.post(
                     f"{self.base_url_v1}/auth/token",
                     json=request_data,
