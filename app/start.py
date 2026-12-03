@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import json
 
 from rich import box
 from rich.table import Table
@@ -58,19 +57,20 @@ async def start_webhook(bot):
     await site.start()
 
 
-async def check_updates() -> str:
+async def check_updates() -> str | None:
     try:
-        async with aiohttp.ClientSession() as session:
+        timeout = aiohttp.ClientTimeout(total=5)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.get(UPDATE_URL_CHECK) as response:
                 response.raise_for_status()
-                latest_version = await response.text()
+                latest_version = (await response.text()).strip()
 
         if Version(latest_version.lstrip("v")) > Version(CURRENT_VERSION.lstrip("v")):
             return latest_version
 
         return None
 
-    except (aiohttp.ClientError, KeyError, ValueError):
+    except (aiohttp.ClientError, TimeoutError, KeyError, ValueError):
         return None
 
 
