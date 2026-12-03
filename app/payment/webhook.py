@@ -1,20 +1,44 @@
+import asyncio
 import logging
 from aiohttp import web
 from aiogram import Bot
 
 from config import config
 from service.nalog import create_simple_receipt
-from handlers.misc import day_word, suffix, get_random_photo, send_to_user
+from handlers.misc import day_word, suffix, send_to_user, _send_error_file
 from service.remna import remna
 from database import database
 
 from .payment_misc import kb, ref_kb, WebhookData
 
 logger = logging.getLogger(__name__)
+_background_tasks: set[asyncio.Task] = set()
+
+
+async def _run_receipt_task(bot: Bot, month: int, user_id: str, sub_count: int, amount: float) -> None:
+    try:
+        await create_simple_receipt(
+            month=month,
+            user_id=user_id,
+            sub_count=sub_count,
+            amount=amount,
+            bot=bot
+        )
+    except Exception as e:
+        logger.exception(f"Ошибка при фоновом формировании чека для пользователя {user_id}")
+        await _send_error_file(
+            e,
+            bot=bot,
+            caption=f"Ошибка при фоновом формировании чека (user_id={user_id}): {type(e).__name__}: {e}"
+        )
 
 
 async def yookassa_webhook(request: web.Request):
     bot: Bot = request.app["bot"]
+    started_processing = False
+    processed_ok = False
+    payment_id: str | None = None
+
     try:
         data = WebhookData(**(await request.json()))
         logger.info(f"Получен вебхук: {data}")
@@ -24,10 +48,10 @@ async def yookassa_webhook(request: web.Request):
         if data.event != "payment.succeeded":
             return web.Response(text="ignored")
 
-        if await database.payment.is_processed(payment.id):
+        payment_id = payment.id
+        if not await database.payment.try_start_processing(payment_id):
             return web.Response(text="ignored")
-        
-        await database.payment.mark_processed(payment.id)
+        started_processing = True
 
         user_id = data.object.metadata.user_id
         username = data.object.metadata.username
@@ -77,7 +101,8 @@ async def yookassa_webhook(request: web.Request):
                 month=int(month),
                 days=bonus_days,
                 traffic=config.subscription.base_traffic, 
-                device_limit=config.subscription.base_devices
+                device_limit=config.subscription.base_devices,
+                squad_uuid=config.subscription.base_squad_uuid
             )
             text = f"Ваша подписка на {month} месяц{suffix[month]}{log_add_text}:\n\n{sub}"
             logger.info(f"Подписка {username} на {month} месяц{suffix[month]} удачно создана")
@@ -104,19 +129,24 @@ async def yookassa_webhook(request: web.Request):
                     month=int(month),
                     days=bonus_days,
                     traffic=config.subscription.base_traffic,
-                    device_limit=config.subscription.base_devices
+                    device_limit=config.subscription.base_devices,
+                    squad_uuid=config.subscription.base_squad_uuid
                 )
                 await database.notifications.create_or_update(username=remna_username, notify_days=None)
                 
-                text = f"Подписка {sub_name} продлена на {month} месяц{suffix[month]}!"
+                text = f"Подписка {sub_name} продлена на {month} месяц{suffix[month]}{log_add_text}!"
                 logger.info(text)
             
             for_log_text = f'продление подписки {sub_name}'
 
             if not one:
-                text = f"Ваши подписки продлены на {month} месяц{suffix[month]}!"
+                text = f"Ваши подписки продлены на {month} месяц{suffix[month]}{log_add_text}!"
                 emoji = '<tg-emoji emoji-id="5280962371207077415">💎</tg-emoji>'
                 for_log_text = f'продление {sub_count} подписок'
+
+        await database.users.activate_sub(user_id)
+        await database.payment.mark_processed(payment_id)
+        processed_ok = True
 
         await send_to_user(
             bot=bot,
@@ -124,8 +154,6 @@ async def yookassa_webhook(request: web.Request):
             text=text, 
             kb=kb
         )
-        
-        await database.users.activate_sub(user_id)
 
         a_link = f'<a href="tg://user?id={user_id}">' if username.isdigit() else f'<a href="tg://resolve?domain={username}">'
 
@@ -144,10 +172,27 @@ async def yookassa_webhook(request: web.Request):
         logger.info(f'Пользователь {username} оплатил {for_log_text} на {month} месяц{suffix[month]}{log_add_text}!')
 
         if config.nalogo.active:
-            await create_simple_receipt(month=month, user_id=str(user_id), sub_count=sub_count)
+            task = asyncio.create_task(
+                _run_receipt_task(
+                    bot=bot,
+                    month=month,
+                    user_id=str(user_id),
+                    sub_count=sub_count,
+                    amount=amount
+                )
+            )
+            _background_tasks.add(task)
+            task.add_done_callback(_background_tasks.discard)
 
         return web.Response(text="ok")
 
-    except Exception:
+    except Exception as e:
+        if started_processing and not processed_ok and payment_id:
+            await database.payment.reset_processing(payment_id)
         logger.exception("Ошибка вебхука")
+        await _send_error_file(
+            e,
+            bot=bot,
+            caption=f"Ошибка вебхука YooKassa (payment_id={payment_id}): {type(e).__name__}: {e}"
+        )
         return web.Response(status=500, text="error")

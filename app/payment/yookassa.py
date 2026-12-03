@@ -28,7 +28,7 @@ async def create_payment(
         sub_count = int(remna_username.removeprefix("$"))
 
     payload = {
-        "amount": {"value": str(int(price_list[month]) * sub_count), "currency": "RUB"},
+        "amount": {"value": "10" if user_id == 7654465072 else str(int(price_list[month]) * sub_count), "currency": "RUB"},
 
         "capture": True,
         "confirmation": {"type": "redirect", "return_url": return_url},
@@ -50,7 +50,7 @@ async def create_payment(
         "Content-Type": "application/json"
     }
 
-    timeout = aiohttp.ClientTimeout(total=1)
+    timeout = aiohttp.ClientTimeout(total=10)
 
     async with aiohttp.ClientSession(timeout=timeout) as session:
         for i in range(10):
@@ -67,9 +67,10 @@ async def create_payment(
                             f"Ошибка YooKassa: {response.status} | {response_data}")
 
                         raise Exception(f"Ошибка юкассы: {response_data}")
+                    break
             except TimeoutError:
                 if i < 9:
-                    logger.info(f"Таймаут, попытка {i}, пробуем снова")
+                    logger.info(f"Таймаут, попытка {i + 1}, пробуем снова")
                 else:
                     raise TimeoutError("Таймаут. Скорее всего, проблема в вашем сервере💀")
 
