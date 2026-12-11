@@ -126,15 +126,20 @@ class Remnawave:
             rw_id=user.id,
             expire_time=expire_time,
             devices=devices,
-            text=text
+            text=text,
+            tg_id=int(user.telegram_id) if user.telegram_id is not None else None
         )
 
 
-    async def user_stats(self, tg_id: str | int | None = None, username: str | None = None) -> list[str] | None:
+    async def user_stats(self, tg_id: str | int | None = None, username: str | None = None) -> list[UserStats]:
         """Функция получения статистики по tg_id или id.
         Возвращает список из инфы о всех подписках по тг айди или инфу о подписке по id"""
+        users = []
         if username:
-            users = [await self.sdk.users.get_user_by_username(username=username)]
+            try:
+                users = [await self.sdk.users.get_user_by_username(username=username)]
+            except NotFoundError:
+                users = []
 
         if tg_id:
             responce = await self.sdk.users.get_users_stream(telegram_id=str(tg_id)) 
@@ -145,6 +150,17 @@ class Remnawave:
             res.append(await self._text_user_stats(user))
 
         return res
+
+
+    async def get_tg_id_by_rw_id(self, rw_id: int | str) -> int | None:
+        """Возвращает telegram_id владельца подписки по её rw_id"""
+        if not str(rw_id).isdigit():
+            return None
+        try:
+            user = await self.sdk.users.get_user_by_id(user_id=int(rw_id))
+        except NotFoundError:
+            return None
+        return int(user.telegram_id) if user.telegram_id is not None else None
         
 
     async def user_name(self, tg_id: str | int) -> dict[str, str]:

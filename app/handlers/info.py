@@ -72,8 +72,12 @@ async def manual(callback: CallbackQuery):
 # сама по себе инструкция
 @router.callback_query(F.data.startswith('manual_'))
 @errors_logging
-async def manual_android(callback: CallbackQuery):
+async def manual_device(callback: CallbackQuery):
     device = callback.data.removeprefix('manual_')
+
+    if device not in instruction or not instruction[device]:
+        await callback.answer("Инструкция не найдена", show_alert=True)
+        return
 
     builder = InlineKeyboardBuilder()
     builder.button(

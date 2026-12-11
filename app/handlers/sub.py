@@ -14,7 +14,6 @@ from config import config
 
 logger = logging.getLogger(__name__)
 router = Router()
-return_url = config.yookassa.return_url
 
 
 # главное меню подписок по кнопке Подписки
@@ -129,12 +128,31 @@ async def get_subs(callback: CallbackQuery):
     )
 
 
+async def _deny_access(callback: CallbackQuery) -> None:
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text='В меню',
+        callback_data='menu',
+        icon_custom_emoji_id='5257963315258204021'
+    )
+    await callback.answer(cache_time=1)
+    await callback.message.edit_caption(
+        caption='У вас нет прав на выполнение этого действия!',
+        parse_mode='HTML',
+        reply_markup=builder.adjust(1).as_markup()
+    )
+
+
 # кнопка управления выбранной подпиской
 @router.callback_query(F.data.startswith("sub_action_"))
 @errors_logging
 async def sub_control(callback: CallbackQuery):
     username = callback.data.removeprefix('sub_action_')
     subs_list: list[UserStats] = await remna.user_stats(username=username)
+
+    if not subs_list or subs_list[0].tg_id != callback.from_user.id:
+        await _deny_access(callback)
+        return
 
     await callback.answer(cache_time=1)
     await callback.message.edit_caption(
@@ -148,8 +166,14 @@ async def sub_control(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("device_"))
 @errors_logging
 async def device_control(callback: CallbackQuery):
-    await callback.answer(cache_time=1)
     rw_id = callback.data.removeprefix('device_')
+
+    owner_tg_id = await remna.get_tg_id_by_rw_id(rw_id)
+    if owner_tg_id != callback.from_user.id:
+        await _deny_access(callback)
+        return
+
+    await callback.answer(cache_time=1)
 
     builder = InlineKeyboardBuilder()
     builder.button(
@@ -178,6 +202,12 @@ async def device_control(callback: CallbackQuery):
 @errors_logging
 async def delete_device(callback: CallbackQuery):
     rw_id = callback.data.removeprefix('delete_device_')
+
+    owner_tg_id = await remna.get_tg_id_by_rw_id(rw_id)
+    if owner_tg_id != callback.from_user.id:
+        await _deny_access(callback)
+        return
+
     await remna.delete_devices(rw_id=rw_id)
 
     builder = InlineKeyboardBuilder()
@@ -319,7 +349,7 @@ async def buy_month(callback: CallbackQuery):
         )
     if config.telegram.privacy_url:
         builder.button(
-            text='Политика конфеденциальности',
+            text='Политика конфиденциальности',
             url=config.telegram.privacy_url,
             style='primary',
             icon_custom_emoji_id='5258011929993026890'
@@ -365,16 +395,13 @@ async def upay(callback: CallbackQuery, bot_info):
     if ':' in month:
         remna_username, month = month.split(":")
 
-    global return_url
-
-    if not return_url:
-        return_url = f"tg://resolve?domain={bot_info.username}"
+    effective_return_url = config.yookassa.return_url or f"tg://resolve?domain={bot_info.username}"
 
     payment = await create_payment(
         user_id=user_id,
         username=username,
         month=month,
-        return_url=return_url,
+        return_url=effective_return_url,
         remna_username=remna_username
     )
 

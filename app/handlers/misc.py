@@ -25,6 +25,7 @@ class UserStats(BaseModel):
     expire_time: str | int
     devices: str | int
     text: str
+    tg_id: int | None = None
 
 
 async def _send_error_file(exc: Exception, bot: Bot | None, caption: str) -> None:

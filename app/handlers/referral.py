@@ -15,7 +15,7 @@ ref_bonus_days = config.subscription.ref_bonus_days
 # Основное меню реферальной системы
 @router.callback_query(F.data == 'ref_system')
 @errors_logging
-async def proxy(callback: CallbackQuery):
+async def ref_system_menu(callback: CallbackQuery):
     await callback.answer(cache_time=1)
     builder = InlineKeyboardBuilder()
 
