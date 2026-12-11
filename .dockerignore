@@ -4,3 +4,7 @@ venv/
 .git/
 .idea/
 .env
+*.db
+*.db-wal
+*.db-shm
+tokens.json
