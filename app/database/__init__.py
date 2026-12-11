@@ -17,6 +17,8 @@ class Database:
     async def init_db(self) -> None:
         """Инициализация бд"""
         async with aiosqlite.connect(self.path) as db:
+            await db.execute("PRAGMA journal_mode=WAL;")
+
             await db.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 telegram_id INTEGER PRIMARY KEY,
@@ -41,6 +43,7 @@ class Database:
                 notify_days INTEGER
             )
             """)
+            await db.execute("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);")
             await db.commit()
 
 
