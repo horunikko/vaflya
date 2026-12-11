@@ -6,16 +6,19 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import FSInputFile
 from aiogram.types import CallbackQuery
 
-from . import admin, config, misc, users, notify
+from . import admin, config as admin_config, misc, users, notify
+from config import config
 from handlers.misc import errors_logging, get_random_photo
 
 router = Router()
+router.message.filter(F.from_user.id.in_(config.telegram.admin_ids))
+router.callback_query.filter(F.from_user.id.in_(config.telegram.admin_ids))
 logger = logging.getLogger(__name__)
 
 
 router.include_routers(
     admin.router,
-    config.router,
+    admin_config.router,
     misc.router,
     users.router,
     notify.router
