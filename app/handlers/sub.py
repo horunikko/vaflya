@@ -315,7 +315,7 @@ async def renewal_month(callback: CallbackQuery):
     promo_line = ""
     if active_promo:
         effect = format_promo_effect(active_promo.promo_type, active_promo.value)
-        promo_line = f'\n\n<tg-emoji emoji-id="5323761960829862762">✨</tg-emoji> Применён промокод <b>{active_promo.code}</b> ({effect})'
+        promo_line = f'\n\n<tg-emoji emoji-id="5323761960829862762">✨</tg-emoji> Применён промокод <b>{active_promo.code}</b> на {effect}'
 
     await callback.message.edit_caption(
         caption=f'<i>Выберите срок {"продления " if username else ""}подписки</i>{promo_line}',

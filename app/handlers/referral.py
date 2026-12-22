@@ -61,7 +61,7 @@ async def render_bonus_menu(callback: CallbackQuery, state: FSMContext | None = 
         effect = format_promo_effect(active_promo.promo_type, active_promo.value)
         promo_line = (
             f'<tg-emoji emoji-id="5323761960829862762">✨</tg-emoji> Активный промокод: '
-            f'<b>{active_promo.code}</b> ({effect})\n\n'
+            f'<b>{active_promo.code}</b> на {effect}\n\n'
         )
 
     await callback.message.edit_caption(

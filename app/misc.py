@@ -257,11 +257,11 @@ def calc_discounted_price(base_price: int, discount_percent: int) -> int:
 def format_promo_effect(promo_type: str, value: int) -> str:
     """Человекочитаемое описание эффекта промокода"""
     if promo_type == "discount_percent":
-        return f"скидка {value}%"
+        return f"скидку <b>{value}%</b>"
     if promo_type == "bonus_days":
-        return f"+{value} {day_word(value)} к оплате"
+        return f"<b>+{value} {day_word(value)}</b> к оплате"
     if promo_type == "gift_days":
-        return f"+{value} {day_word(value)} к подпискам"
+        return f"<b>+{value} {day_word(value)}</b> к подпискам"
     return str(value)
 
 

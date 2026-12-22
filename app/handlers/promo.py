@@ -66,7 +66,7 @@ async def apply_promocode_code(
             callback_data='bonus_system',
             icon_custom_emoji_id='5258236805890710909'
         )
-        hint = "\n\nПопробуйте ввести другой код или нажмите «Назад»." if state is not None else ""
+        hint = '\n\nПопробуйте ввести другой код или нажмите "Назад"' if state is not None else ""
         await answer_menu_photo(
             message,
             caption=f'<tg-emoji emoji-id="5260412365739925015">🚫</tg-emoji> {err}{hint}',
@@ -83,7 +83,7 @@ async def apply_promocode_code(
         effect = format_promo_effect(promo.promo_type, promo.value)
         note = ""
         if promo.promo_type == "discount_percent":
-            note = "\n\n<i>Минимальная итоговая сумма оплаты — 10₽.</i>"
+            note = "\n\n<i>Минимальная сумма оплаты - 10₽</i>"
 
         builder = InlineKeyboardBuilder()
         builder.button(
@@ -107,9 +107,9 @@ async def apply_promocode_code(
         await answer_menu_photo(
             message,
             caption=(
-                f'<tg-emoji emoji-id="5260726538302660868">✅</tg-emoji> Промокод <b>{promo.code}</b> прикреплён!\n\n'
-                f'<tg-emoji emoji-id="5323761960829862762">✨</tg-emoji> Бонус: <b>{effect}</b>\n'
-                f'Он применится при следующей оплате подписки (списание активации происходит только после оплаты).{note}'
+                f'<tg-emoji emoji-id="5260726538302660868">✅</tg-emoji> Промокод <b>{promo.code}</b> применён!\n\n'
+                f'<tg-emoji emoji-id="5323761960829862762">✨</tg-emoji> Промокод даёт {effect}\n'
+                f'Бонус применится при следующей оплате подписки!{note}'
             ),
             parse_mode='HTML',
             reply_markup=builder.adjust(1).as_markup()
@@ -243,7 +243,7 @@ async def promo_enter(callback: CallbackQuery, state: FSMContext):
     )
     await callback.answer(cache_time=1)
     await callback.message.edit_caption(
-        caption='Отправьте промокод текстовым сообщением:',
+        caption='Введите промокод текстовым сообщением:',
         parse_mode='HTML',
         reply_markup=builder.adjust(1).as_markup()
     )
@@ -253,7 +253,7 @@ async def promo_enter(callback: CallbackQuery, state: FSMContext):
 @errors_logging
 async def promo_code_received(message: Message, state: FSMContext, bot: Bot):
     if not message.text:
-        await message.answer("Пожалуйста, отправьте промокод текстовым сообщением.")
+        await message.answer("Пожалуйста, отправьте промокод текстовым сообщением")
         return
 
     username = message.from_user.username if message.from_user.username else str(message.from_user.id)

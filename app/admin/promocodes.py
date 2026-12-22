@@ -42,15 +42,15 @@ class PromoCreateStates(StatesGroup):
     confirming = State()
 
 
-def _promo_status_info(promo: PromoModel) -> tuple[str, str]:
+def _promo_status_info(promo: PromoModel) -> str:
     now = datetime.now(timezone.utc)
     if not promo.is_active:
-        return "⏸", "Отключён"
+        return "5258362429389152256"
     if promo.is_expired(now):
-        return "⌛️", "Истёк"
+        return "5260412365739925015"
     if promo.is_exhausted():
-        return "⌛️", "Исчерпан"
-    return "✅", "Активен"
+        return "5260412365739925015"
+    return "5258165702707125574"
 
 
 def _format_limit(used: int, max_uses: int | None) -> str:
@@ -95,34 +95,19 @@ async def _build_promo_card(promo_id: int, bot_username: str):
         return None, None
 
     promo = stats.promo
-    icon, status_text = _promo_status_info(promo)
-    type_label = TYPE_LABELS.get(promo.promo_type, promo.promo_type)
+    icon = _promo_status_info(promo)
     effect = format_promo_effect(promo.promo_type, promo.value)
     deep_link = f"https://t.me/{bot_username}?start=promo_{promo.code}"
 
-    attached_line = ""
-    if promo.promo_type in ("discount_percent", "bonus_days"):
-        attached_line = f"\nПрикреплено к будущей оплате: <b>{stats.attached_count}</b>"
-
-    usages_block = ""
-    if stats.recent_usages:
-        lines = []
-        for u in stats.recent_usages:
-            who = f"@{u.username}" if u.username else f"ID {u.telegram_id}"
-            when = format_msk_dt(u.used_at)
-            lines.append(f"• {who} — <i>{when}</i>")
-        usages_block = "\n\n<b>Последние активации:</b>\n" + "\n".join(lines)
-
     caption = (
-        f"Промокод: <b>{promo.code}</b>\n"
-        f"Статус: {icon} <b>{status_text}</b>\n"
-        f"Тип: <b>{type_label}</b> ({effect})\n"
-        f"Использовано: <b>{_format_limit(promo.used_count, promo.max_uses)}</b>"
-        f"{attached_line}\n"
-        f"Срок действия: <b>{format_msk_dt(promo.expires_at)}</b>\n"
-        f"Создан: <i>{format_msk_dt(promo.created_at)}</i>\n\n"
-        f"Ссылка для активации:\n<code>{deep_link}</code>"
-        f"{usages_block}"
+        f"<tg-emoji emoji-id='{icon}'>ℹ️</tg-emoji> Промокод: <b>{promo.code}</b>\n"
+        f"<blockquote>"
+        f"<tg-emoji emoji-id='5258165702707125574'>✨</tg-emoji> Промокод даёт {effect}\n"
+        f"<tg-emoji emoji-id='5260341314095947411'>✅</tg-emoji> Использований: <b>{_format_limit(promo.used_count, promo.max_uses)}</b>\n\n"
+        f"<tg-emoji emoji-id='5258071638628377037'>❌</tg-emoji> Срок действия: <b>{format_msk_dt(promo.expires_at)}</b>\n"
+        f"<tg-emoji emoji-id='5260416304224936047'>ℹ️</tg-emoji> Создан: <i>{format_msk_dt(promo.created_at)}</i>"
+        f"</blockquote>\n\n"
+        f"<tg-emoji emoji-id='5260730055880876557'>⛓️</tg-emoji> Ссылка для активации:\n<code>{deep_link}</code>"
     )
 
     builder = InlineKeyboardBuilder()
@@ -193,16 +178,17 @@ async def _show_confirm_prompt(target: CallbackQuery | Message, state: FSMContex
 
     extra = ""
     if promo_type == "discount_percent":
-        extra = "\n<i>Минимальная итоговая цена оплаты — 10₽.</i>"
+        extra = "\n\n<i>Минимальная цена оплаты — 10₽</i>"
     elif promo_type == "gift_days":
-        extra = "\n<i>Начисляется ко всем подпискам пользователя; если подписок нет — не применяется.</i>"
+        extra = "\n\n<i>Начисляется ко всем подпискам пользователя; если подписок нет — не применяется</i>"
 
     caption = (
-        f"Код: <b>{code}</b>\n"
-        f"Тип: <b>{TYPE_LABELS[promo_type]}</b> ({format_promo_effect(promo_type, value)})\n"
-        f"Лимит активаций: <b>{'Безлимит' if max_uses is None else max_uses}</b>\n"
-        f"Срок действия: <b>{format_msk_dt(expires_at)}</b>"
-        f"{extra}\n\n"
+        f"Промокод: <b>{code}</b>\n"
+        f"<blockquote>"
+        f"<tg-emoji emoji-id='5258165702707125574'>✨</tg-emoji> Промокод даёт {format_promo_effect(promo_type, value)}\n"
+        f"<tg-emoji emoji-id='5260341314095947411'>✅</tg-emoji> Лимит активаций: <b>{'Безлимит' if max_uses is None else max_uses}</b>\n"
+        f"<tg-emoji emoji-id='5258071638628377037'>❌</tg-emoji> Срок действия: <b>{format_msk_dt(expires_at)}</b>"
+        f"{extra}</blockquote>\n\n"
         "<i>Проверьте данные и нажмите «Создать».</i>"
     )
     builder = InlineKeyboardBuilder()
@@ -252,9 +238,9 @@ async def admin_promocodes_menu(callback: CallbackQuery, state: FSMContext):
     )
 
     caption = (
-        f"Всего промокодов: <b>{summary['total']}</b>\n"
-        f"Активных сейчас: <b>{summary['active']}</b>\n"
-        f"Всего использований: <b>{summary['total_usages']}</b>\n\n"
+        f"<tg-emoji emoji-id='5257965174979042426'>📋</tg-emoji> Всего промокодов: <b>{summary['total']}</b>\n"
+        f"<tg-emoji emoji-id='5260416304224936047'>✨</tg-emoji> Активных сейчас: <b>{summary['active']}</b>\n"
+        f"<tg-emoji emoji-id='5260341314095947411'>🔗</tg-emoji> Всего использований: <b>{summary['total_usages']}</b>\n\n"
         "<i>Выберите действие кнопками ниже</i>"
     )
     await callback.answer(cache_time=1)
@@ -281,16 +267,16 @@ async def admin_promo_create(callback: CallbackQuery, state: FSMContext):
         icon_custom_emoji_id="5258204546391351475",
     )
     builder.button(
+        text="Бонусные дни к оплате",
+        callback_data="admin_promo_type:bonus_days",
+        style="primary",
+        icon_custom_emoji_id="5323404142809467476",
+    )
+    builder.button(
         text="Подарочные дни",
         callback_data="admin_promo_type:gift_days",
         style="success",
         icon_custom_emoji_id="5323761960829862762",
-    )
-    builder.button(
-        text="Бонусные дни к оплате",
-        callback_data="admin_promo_type:bonus_days",
-        style="primary",
-        icon_custom_emoji_id="5258165702707125574",
     )
     builder.button(
         text="Отмена",
@@ -301,10 +287,10 @@ async def admin_promo_create(callback: CallbackQuery, state: FSMContext):
     await callback.answer(cache_time=1)
     await callback.message.edit_caption(
         caption=(
-            "Выберите <b>один</b> тип промокода:\n"
-            "• <b>Скидка (%)</b> — уменьшает стоимость оплаты (не ниже 10₽)\n"
-            "• <b>Подарочные дни</b> — добавляет дни сразу без оплаты ко всем подпискам\n"
-            "• <b>Бонусные дни к оплате</b> — добавляет дни при покупке/продлении"
+            "Выберите тип промокода:\n\n"
+            "<tg-emoji emoji-id='5258204546391351475'>💳</tg-emoji> <b>Скидка (%)</b> — уменьшает стоимость оплаты (не ниже 10₽)\n"
+            "<tg-emoji emoji-id='5323404142809467476'>➕</tg-emoji> <b>Бонусные дни к оплате</b> — добавляет дни при покупке/продлении\n"
+            "<tg-emoji emoji-id='5323761960829862762'>⚡️</tg-emoji> <b>Подарочные дни</b> — добавляет дни сразу без оплаты ко всем подпискам"
         ),
         parse_mode="HTML",
         reply_markup=builder.adjust(1).as_markup(),
@@ -339,7 +325,7 @@ async def admin_promo_type_chosen(callback: CallbackQuery, state: FSMContext):
     await callback.message.edit_caption(
         caption=(
             f"Выбран тип: <b>{TYPE_LABELS[promo_type]}</b>\n\n"
-            "Отправьте код промокода (2–32 символа: латиница, цифры, <code>_</code> или <code>-</code>) "
+            "<tg-emoji emoji-id='5370546867786523009'>📝</tg-emoji> Отправьте код промокода (2–32 символа: латиница, цифры, <code>_</code> или <code>-</code>) "
             "или нажмите «Сгенерировать код»."
         ),
         parse_mode="HTML",
@@ -382,8 +368,9 @@ async def admin_promo_code_input(message: Message, state: FSMContext):
         await answer_menu_photo(
             message,
             caption=(
-                "Некорректный код. Допустимо 2–32 символа: латинские буквы, цифры, <code>_</code> или <code>-</code>.\n"
-                "Попробуйте ещё раз."
+                "Некорректный код\n\n"
+                "<tg-emoji emoji-id='5258474669769497337'>❗️</tg-emoji> Допустимо 2–32 символа: латинские буквы, цифры, <code>_</code> или <code>-</code>.\n\n"
+                "<i>Введите код ещё раз:</i>"
             ),
             parse_mode="HTML",
             reply_markup=builder.adjust(1).as_markup(),
@@ -393,7 +380,7 @@ async def admin_promo_code_input(message: Message, state: FSMContext):
     if await database.promocodes.get_by_code(code):
         await answer_menu_photo(
             message,
-            caption=f"Промокод <b>{code}</b> уже существует. Введите другой код.",
+            caption=f"Промокод <b>{code}</b> уже существует. Введите другой код:",
             parse_mode="HTML",
             reply_markup=builder.adjust(1).as_markup(),
         )
@@ -421,7 +408,7 @@ async def admin_promo_value_input(message: Message, state: FSMContext):
     if not message.text or not message.text.strip().isdigit():
         await answer_menu_photo(
             message,
-            caption="Введите целое положительное число.",
+            caption="<i>Введите целое положительное число:</i>",
             parse_mode="HTML",
             reply_markup=cancel_kb.adjust(1).as_markup(),
         )
@@ -431,7 +418,7 @@ async def admin_promo_value_input(message: Message, state: FSMContext):
     if promo_type == "discount_percent" and not (1 <= value <= 99):
         await answer_menu_photo(
             message,
-            caption="Размер скидки должен быть от <b>1</b> до <b>99</b> процентов.",
+            caption="Размер скидки должен быть от <b>1</b> до <b>99</b> процентов:",
             parse_mode="HTML",
             reply_markup=cancel_kb.adjust(1).as_markup(),
         )
@@ -439,7 +426,7 @@ async def admin_promo_value_input(message: Message, state: FSMContext):
     if promo_type != "discount_percent" and not (1 <= value <= 3650):
         await answer_menu_photo(
             message,
-            caption="Количество дней должно быть от <b>1</b> до <b>3650</b>.",
+            caption="Количество дней должно быть от <b>1</b> до <b>3650</b>:",
             parse_mode="HTML",
             reply_markup=cancel_kb.adjust(1).as_markup(),
         )
@@ -464,8 +451,8 @@ async def admin_promo_value_input(message: Message, state: FSMContext):
         message,
         caption=(
             "Введите максимальное количество активаций (целое число ≥ 1) "
-            "или нажмите «Безлимит».\n\n"
-            "<i>Для скидочных и бонусных промокодов активация списывается только после оплаты.</i>"
+            'или нажмите "Безлимит".\n\n'
+            "<i>Для скидочных и бонусных промокодов активация списывается только после оплаты</i>"
         ),
         parse_mode="HTML",
         reply_markup=builder.adjust(1).as_markup(),
@@ -627,27 +614,18 @@ async def admin_promo_list(callback: CallbackQuery):
     if not promos:
         caption = "Промокодов пока нет."
     else:
-        caption = f"Страница <b>{page + 1}</b> из <b>{total_pages}</b> (всего: {total})"
+        caption = f"<i>Страница {page + 1} из {total_pages}</i>"
         for p in promos:
-            icon, _ = _promo_status_info(p)
+            icon = _promo_status_info(p)
             short = format_promo_short(p.promo_type, p.value)
             limit = _format_limit(p.used_count, p.max_uses)
             builder.button(
-                text=f"{icon} {p.code} • {short} • {limit}",
+                text=f"{p.code} | {short} | {limit}",
                 callback_data=f"admin_promo_view_{p.id}",
                 style="primary",
+                icon_custom_emoji_id=icon
             )
             rows.append(1)
-
-        if total_pages > 1:
-            nav_count = 0
-            if page > 0:
-                builder.button(text="◀️", callback_data=f"admin_promo_list_{page - 1}")
-                nav_count += 1
-            if page + 1 < total_pages:
-                builder.button(text="▶️", callback_data=f"admin_promo_list_{page + 1}")
-                nav_count += 1
-            rows.append(nav_count)
 
     builder.button(
         text="Создать промокод",
@@ -656,12 +634,28 @@ async def admin_promo_list(callback: CallbackQuery):
         icon_custom_emoji_id="5258362837411045098",
     )
     rows.append(1)
+
+    nav_count = 1
+    if promos and total_pages > 1 and page > 0:
+        builder.button(
+            text="Пред. стр.",
+            callback_data=f"admin_promo_list_{page - 1}",
+            icon_custom_emoji_id='5258236805890710909',
+        )
+        nav_count += 1
     builder.button(
-        text="Назад",
+        text="В меню",
         callback_data="admin_promocodes",
-        icon_custom_emoji_id="5258236805890710909",
+        icon_custom_emoji_id="5257963315258204021",
     )
-    rows.append(1)
+    if promos and total_pages > 1 and page + 1 < total_pages:
+        builder.button(
+            text="След. стр.",
+            callback_data=f"admin_promo_list_{page + 1}",
+            icon_custom_emoji_id='5260450573768990626',
+        )
+        nav_count += 1
+    rows.append(nav_count)
 
     await callback.answer(cache_time=1)
     await callback.message.edit_caption(

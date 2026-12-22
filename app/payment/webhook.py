@@ -5,7 +5,7 @@ from aiogram import Bot
 
 from config import config
 from service.nalog import create_simple_receipt
-from misc import day_word, suffix, send_to_user, _send_error_file, format_promo_effect
+from misc import day_word, suffix, send_to_user, _send_error_file
 from service.remna import remna
 from database import database
 
@@ -112,7 +112,7 @@ async def yookassa_webhook(request: web.Request):
 
         if promo_bonus_days and promo_code:
             log_parts.append(f" + {promo_bonus_days} {day_word(promo_bonus_days)} по промокоду {promo_code}")
-            add_parts.append(f" + {promo_bonus_days} {day_word(promo_bonus_days)} по промокоду <b>{promo_code}</b>")
+            add_parts.append(f" + {promo_bonus_days} {day_word(promo_bonus_days)} по промокоду {promo_code}")
 
         log_add_text = "".join(log_parts)
         add_text = "".join(add_parts)
@@ -187,16 +187,9 @@ async def yookassa_webhook(request: web.Request):
 
         a_link = f'<a href="tg://user?id={user_id}">' if username.isdigit() else f'<a href="tg://resolve?domain={username}">'
 
-        promo_log_line = ""
-        if promo_code and promo_type and promo_value is not None:
-            promo_log_line = (
-                f'\n<tg-emoji emoji-id="5323761960829862762">🎁</tg-emoji> Промокод: '
-                f'<b>{promo_code}</b> ({format_promo_effect(promo_type, promo_value)})'
-            )
-
         log_text = f'{emoji} Пользователь {a_link}<b>{username}</b></a> оплатил {for_log_text} на {month} месяц{suffix[month]}{add_text}!\n\n'\
         f'<tg-emoji emoji-id="5258336354642697821">⚡️</tg-emoji> Сумма оплаты: {amount} руб.\n'\
-        f'<tg-emoji emoji-id="5357069174512303778">✅</tg-emoji> Сумма с учётом комиссии: {income_amount} руб.{promo_log_line}'
+        f'<tg-emoji emoji-id="5357069174512303778">✅</tg-emoji> Сумма с учётом комиссии: {income_amount} руб.'
 
         if config.telegram.log_chat_id:
             await bot.send_message(
