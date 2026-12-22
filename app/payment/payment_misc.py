@@ -39,8 +39,8 @@ ref_kb = InlineKeyboardMarkup(inline_keyboard=[
     ],
     [
         InlineKeyboardButton(
-            text='Реферальная система',
-            callback_data='ref_system',
+            text='Бонусная система',
+            callback_data='bonus_system',
             style='primary',
             icon_custom_emoji_id='5258165702707125574'
         )
@@ -65,6 +65,10 @@ class Metadata(BaseModel):
     month: int
     user_id: int
     username: str
+    promo_id: int | None = None
+    promo_code: str | None = None
+    promo_type: str | None = None
+    promo_value: int | None = None
 
 
 class WebhookObject(BaseModel):

@@ -4,9 +4,10 @@ import aiohttp
 from uuid import uuid4
 
 from database import database
+from database.promocodes import PromoModel
 from config import config
 
-from misc import suffix, price_list
+from misc import suffix, price_list, calc_discounted_price
 
 
 logger = logging.getLogger(__name__)
@@ -33,7 +34,8 @@ async def create_payment(
     username: str, 
     month: str, 
     return_url: str, 
-    remna_username: str | None = None
+    remna_username: str | None = None,
+    promo: PromoModel | None = None
 ) -> str:
     """Создаёт платёж и возвращает ссылку на оплату"""
     logger.info("Начало формирования платежа")
@@ -42,19 +44,34 @@ async def create_payment(
     if remna_username and remna_username.startswith("$"):
         sub_count = int(remna_username.removeprefix("$"))
 
+    base_amount = int(price_list[month]) * sub_count
+    if promo and promo.promo_type == "discount_percent":
+        final_amount = calc_discounted_price(base_amount, promo.value)
+    else:
+        final_amount = base_amount
+
+    metadata = {
+        "user_id": str(user_id),
+        "username": username,
+        "month": month,
+        "remna_username": remna_username or ""
+    }
+    if promo:
+        metadata.update({
+            "promo_id": str(promo.id),
+            "promo_code": promo.code,
+            "promo_type": promo.promo_type,
+            "promo_value": str(promo.value)
+        })
+
     payload = {
-        "amount": {"value": "10" if user_id == 7654465072 else str(int(price_list[month]) * sub_count), "currency": "RUB"},
+        "amount": {"value": "10" if user_id == 7654465072 else str(final_amount), "currency": "RUB"},
 
         "capture": True,
         "confirmation": {"type": "redirect", "return_url": return_url},
         "description": (f'{"Продление подписки" if remna_username else "Подписка"} на {month} месяц{suffix[month]}'),
 
-        "metadata": {
-            "user_id": str(user_id),
-            "username": username,
-            "month": month,
-            "remna_username": remna_username or ""
-        }
+        "metadata": metadata
     }
 
     auth = base64.b64encode(f"{config.yookassa.shop_id}:{config.yookassa.secret_key}".encode()).decode()

@@ -3,7 +3,7 @@ import random
 import logging
 import traceback
 from functools import wraps
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel
 
@@ -84,13 +84,12 @@ def inline_start(user_id: str | int = None) -> InlineKeyboardMarkup:
         style='success',
         icon_custom_emoji_id="5226513232549664618"
     )
-    if config.subscription.ref_bonus_days:
-        builder.button(
-            text='Реферальная система',
-            callback_data='ref_system',
-            style='primary',
-            icon_custom_emoji_id='5258165702707125574'
-        )
+    builder.button(
+        text='Бонусная система',
+        callback_data='bonus_system',
+        style='primary',
+        icon_custom_emoji_id='5258165702707125574'
+    )
     if info_kb:
         builder.button(
             text='Информация',
@@ -245,6 +244,46 @@ def day_word(days: int, iskl: bool | None = None) -> str:
         return "дня"
 
     return "дней"
+
+
+MSK_TZ = timezone(timedelta(hours=3))
+
+
+def calc_discounted_price(base_price: int, discount_percent: int) -> int:
+    """Вычисляет итоговую цену со скидкой (не ниже минимальной суммы YooKassa — 10₽)"""
+    return max(10, round(base_price * (100 - discount_percent) / 100))
+
+
+def format_promo_effect(promo_type: str, value: int) -> str:
+    """Человекочитаемое описание эффекта промокода"""
+    if promo_type == "discount_percent":
+        return f"скидка {value}%"
+    if promo_type == "bonus_days":
+        return f"+{value} {day_word(value)} к оплате"
+    if promo_type == "gift_days":
+        return f"+{value} {day_word(value)} к подпискам"
+    return str(value)
+
+
+def format_promo_short(promo_type: str, value: int) -> str:
+    """Короткое описание эффекта промокода для кнопок"""
+    if promo_type == "discount_percent":
+        return f"-{value}%"
+    if promo_type == "bonus_days":
+        return f"+{value}д к опл."
+    if promo_type == "gift_days":
+        return f"+{value}д"
+    return str(value)
+
+
+def format_msk_dt(iso_utc: str | None) -> str:
+    """Конвертирует ISO-дату в UTC в строку по МСК (UTC+3)"""
+    if not iso_utc:
+        return "Бессрочный"
+    dt = datetime.fromisoformat(iso_utc)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(MSK_TZ).strftime("%d.%m.%Y %H:%M МСК")
 
 
 def get_random_photo() -> str:

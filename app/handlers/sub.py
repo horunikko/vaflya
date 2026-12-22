@@ -3,10 +3,15 @@ from aiogram import F, Router, Bot
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup
 
-from misc import choose_action, day_word, sub_action, suffix, price_list, errors_logging, UserStats
+from misc import (
+    choose_action, day_word, sub_action, suffix, price_list,
+    errors_logging, UserStats, calc_discounted_price, format_promo_effect
+)
 
 from service.remna import remna
 from payment.yookassa import create_payment
+from handlers.promo import get_valid_active_promo
+from database.promocodes import PromoModel
 
 from database import database
 from config import config
@@ -259,8 +264,8 @@ async def is_buy(callback: CallbackQuery):
     )
 
 
-def time_choose(username: str | int) -> InlineKeyboardMarkup:
-    """Кливиатура с выбором времени покупки/продления подписки"""
+def time_choose(username: str | int, active_promo: PromoModel | None = None) -> InlineKeyboardMarkup:
+    """Клавиатура с выбором времени покупки/продления подписки"""
     callback = 'agreement_'
     sub_count = 1
 
@@ -274,8 +279,19 @@ def time_choose(username: str | int) -> InlineKeyboardMarkup:
 
     for month, price in price_list.items():
         if price:
+            base = price * sub_count
+            if active_promo and active_promo.promo_type == "discount_percent":
+                discounted = calc_discounted_price(base, active_promo.value)
+                label = (
+                    f'{month} месяц{suffix[month]} ({discounted}₽ вместо {base}₽)'
+                    if discounted < base
+                    else f'{month} месяц{suffix[month]} ({base}₽)'
+                )
+            else:
+                label = f'{month} месяц{suffix[month]} ({base}₽)'
+
             builder.button(
-                text=f'{month} месяц{suffix[month]} ({price * sub_count}₽)',
+                text=label,
                 callback_data=f'{callback}{month}',
                 icon_custom_emoji_id='5258165702707125574',
                 style='success'
@@ -294,10 +310,16 @@ def time_choose(username: str | int) -> InlineKeyboardMarkup:
 async def renewal_month(callback: CallbackQuery):
     await callback.answer(cache_time=1)
     username = callback.data.removeprefix('month_')
+    active_promo = await get_valid_active_promo(callback.from_user.id)
+
+    promo_line = ""
+    if active_promo:
+        effect = format_promo_effect(active_promo.promo_type, active_promo.value)
+        promo_line = f'\n\n<tg-emoji emoji-id="5323761960829862762">✨</tg-emoji> Применён промокод <b>{active_promo.code}</b> ({effect})'
 
     await callback.message.edit_caption(
-        caption=f'<i>Выберите срок {"продления " if username else ""}подписки</i>',
-        reply_markup=time_choose(username),
+        caption=f'<i>Выберите срок {"продления " if username else ""}подписки</i>{promo_line}',
+        reply_markup=time_choose(username, active_promo=active_promo),
         parse_mode='HTML'
     )
 
@@ -334,6 +356,29 @@ async def buy_month(callback: CallbackQuery):
         username = ''
         month = full
 
+    active_promo = await get_valid_active_promo(callback.from_user.id)
+    sub_count = int(username.removeprefix("$")) if username.startswith("$") else 1
+    base_price = int(price_list[month]) * sub_count
+    promo_text = ""
+    if active_promo:
+        if active_promo.promo_type == "discount_percent":
+            final_price = calc_discounted_price(base_price, active_promo.value)
+            if final_price < base_price:
+                promo_text = (
+                    f'<tg-emoji emoji-id="5323761960829862762">✨</tg-emoji> Промокод <b>{active_promo.code}</b> '
+                    f'(-{active_promo.value}%): к оплате <b>{final_price}₽</b> вместо <s>{base_price}₽</s>\n\n'
+                )
+            else:
+                promo_text = (
+                    f'<tg-emoji emoji-id="5323761960829862762">✨</tg-emoji> Промокод <b>{active_promo.code}</b> '
+                    f'(-{active_promo.value}%): к оплате <b>{final_price}₽</b> (минимум YooKassa — 10₽)\n\n'
+                )
+        elif active_promo.promo_type == "bonus_days":
+            promo_text = (
+                f'<tg-emoji emoji-id="5323761960829862762">✨</tg-emoji> Промокод <b>{active_promo.code}</b>: '
+                f'<b>+{active_promo.value} {day_word(active_promo.value)}</b> после оплаты\n\n'
+            )
+
     builder = InlineKeyboardBuilder()
     builder.button(
         text='Перейти к оплате', 
@@ -364,6 +409,7 @@ async def buy_month(callback: CallbackQuery):
     await callback.answer(cache_time=1)
     await callback.message.edit_caption(
         caption=f'Вы выбрали {caption[0]} на {month} месяц{suffix[month]}!\n\n'
+        f'{promo_text}'
         f'<tg-emoji emoji-id="5260341314095947411">✅</tg-emoji> {caption[1]}\n\n{text}'
         '<i>Для продолжения нажмите кнопку <b>«Перейти к оплате»</b></i>',
         reply_markup=builder.adjust(1, x).as_markup(),
@@ -396,6 +442,35 @@ async def upay(callback: CallbackQuery, bot_info):
     if ':' in month:
         remna_username, month = month.split(":")
 
+    attached = await database.promocodes.get_user_active_promo(user_id)
+    valid_promo: PromoModel | None = None
+    if attached:
+        valid_promo, promo_err = await database.promocodes.validate_for_user(attached.code, user_id)
+        if promo_err or not valid_promo:
+            await database.promocodes.detach_from_user(user_id)
+            builder = InlineKeyboardBuilder()
+            builder.button(
+                text='Выбрать тариф',
+                callback_data=f'month_{remna_username}',
+                style='success',
+                icon_custom_emoji_id='5258165702707125574'
+            )
+            builder.button(
+                text='В меню',
+                callback_data='menu',
+                icon_custom_emoji_id='5257963315258204021'
+            )
+            await callback.message.edit_caption(
+                caption=(
+                    f'<tg-emoji emoji-id="5260412365739925015">🚫</tg-emoji> '
+                    f'Промокод <b>{attached.code}</b> больше не действителен ({promo_err}) и был откреплён.\n\n'
+                    'Счёт не создан. Вы можете выбрать тариф повторно.'
+                ),
+                reply_markup=builder.adjust(1).as_markup(),
+                parse_mode='HTML'
+            )
+            return
+
     effective_return_url = config.yookassa.return_url or f"tg://resolve?domain={bot_info.username}"
 
     payment = await create_payment(
@@ -403,7 +478,8 @@ async def upay(callback: CallbackQuery, bot_info):
         username=username,
         month=month,
         return_url=effective_return_url,
-        remna_username=remna_username
+        remna_username=remna_username,
+        promo=valid_promo
     )
 
     builder = InlineKeyboardBuilder()

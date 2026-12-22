@@ -6,7 +6,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery
 from aiogram.types import InlineKeyboardMarkup
 
-from . import admin, config as admin_config, misc, users, notify
+from . import admin, config as admin_config, misc, users, notify, promocodes
 from config import config
 from misc import errors_logging, answer_menu_photo
 
@@ -21,7 +21,8 @@ router.include_routers(
     admin_config.router,
     misc.router,
     users.router,
-    notify.router
+    notify.router,
+    promocodes.router
 )
 
 def admin_kb():

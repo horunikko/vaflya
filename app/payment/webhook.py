@@ -5,7 +5,7 @@ from aiogram import Bot
 
 from config import config
 from service.nalog import create_simple_receipt
-from misc import day_word, suffix, send_to_user, _send_error_file
+from misc import day_word, suffix, send_to_user, _send_error_file, format_promo_effect
 from service.remna import remna
 from database import database
 
@@ -59,29 +59,35 @@ async def yookassa_webhook(request: web.Request):
         remna_username = data.object.metadata.remna_username
         amount = data.object.amount.value
         income_amount = data.object.income_amount.value
+        promo_id = data.object.metadata.promo_id
+        promo_code = data.object.metadata.promo_code
+        promo_type = data.object.metadata.promo_type
+        promo_value = data.object.metadata.promo_value
 
         logger.info(f"Успешный платёж {payment.id} от пользователя {username}")
 
-        bonus_days = 0
+        ref_bonus_days = 0
+        promo_bonus_days = promo_value if (promo_type == "bonus_days" and promo_value) else 0
         sub_count = 1
+        subs: list[str] = []
 
         user = await database.users.get_user(user_id)
 
         emoji = '<tg-emoji emoji-id="5258165702707125574">⭐️</tg-emoji>'
 
         if user.referral_from and config.subscription.ref_bonus_days and not user.has_payed_sub:
-            bonus_days = config.subscription.ref_bonus_days
+            ref_bonus_days = config.subscription.ref_bonus_days
             subs = await remna.user_name(user.referral_from)
 
             for ref_username in subs:
                 await remna.update_user(
                     username=ref_username,
-                    days=bonus_days
+                    days=ref_bonus_days
                 )
 
             await database.users.update_ref_count(user.referral_from)
 
-            text = f'Вы получили {bonus_days} {day_word(bonus_days)} ко всем вашим подпискам за пользователя {username}'
+            text = f'Вы получили {ref_bonus_days} {day_word(ref_bonus_days)} ко всем вашим подпискам за пользователя {username}'
 
             await send_to_user(
                 bot=bot,
@@ -90,16 +96,33 @@ async def yookassa_webhook(request: web.Request):
                 kb=ref_kb
             )
 
-        log_add_text = f" + {bonus_days} {day_word(bonus_days)} за пользователя {subs[0]}" if bonus_days else ''
+        total_bonus_days = ref_bonus_days + promo_bonus_days
 
-        add_text = f" + {bonus_days} {day_word(bonus_days)} за пользователя <a href='tg://user?id={user.referral_from}'>{subs[0]}</a>" if bonus_days else ''
+        log_parts: list[str] = []
+        add_parts: list[str] = []
+        if ref_bonus_days and subs:
+            log_parts.append(f" + {ref_bonus_days} {day_word(ref_bonus_days)} за пользователя {subs[0]}")
+            add_parts.append(
+                f" + {ref_bonus_days} {day_word(ref_bonus_days)} за пользователя "
+                f"<a href='tg://user?id={user.referral_from}'>{subs[0]}</a>"
+            )
+        elif ref_bonus_days:
+            log_parts.append(f" + {ref_bonus_days} {day_word(ref_bonus_days)} по реферальной программе")
+            add_parts.append(f" + {ref_bonus_days} {day_word(ref_bonus_days)} по реферальной программе")
+
+        if promo_bonus_days and promo_code:
+            log_parts.append(f" + {promo_bonus_days} {day_word(promo_bonus_days)} по промокоду {promo_code}")
+            add_parts.append(f" + {promo_bonus_days} {day_word(promo_bonus_days)} по промокоду <b>{promo_code}</b>")
+
+        log_add_text = "".join(log_parts)
+        add_text = "".join(add_parts)
 
         if not remna_username:
             sub = await remna.create_user(
                 username=username, 
                 tg_id=str(user_id),
                 month=int(month),
-                days=bonus_days,
+                days=total_bonus_days,
                 traffic=config.subscription.base_traffic, 
                 device_limit=config.subscription.base_devices,
                 squad_uuid=config.subscription.base_squad_uuid
@@ -127,7 +150,7 @@ async def yookassa_webhook(request: web.Request):
                 sub_name = await remna.update_user(
                     username=remna_username,
                     month=int(month),
-                    days=bonus_days,
+                    days=total_bonus_days,
                     traffic=config.subscription.base_traffic,
                     device_limit=config.subscription.base_devices,
                     squad_uuid=config.subscription.base_squad_uuid
@@ -144,6 +167,13 @@ async def yookassa_webhook(request: web.Request):
                 emoji = '<tg-emoji emoji-id="5280962371207077415">💎</tg-emoji>'
                 for_log_text = f'продление {sub_count} подписок'
 
+        if promo_id is not None:
+            await database.promocodes.record_payment_usage(
+                promo_id=promo_id,
+                telegram_id=user_id,
+                payment_id=payment_id
+            )
+
         await database.users.activate_sub(user_id)
         await database.payment.mark_processed(payment_id)
         processed_ok = True
@@ -157,9 +187,16 @@ async def yookassa_webhook(request: web.Request):
 
         a_link = f'<a href="tg://user?id={user_id}">' if username.isdigit() else f'<a href="tg://resolve?domain={username}">'
 
+        promo_log_line = ""
+        if promo_code and promo_type and promo_value is not None:
+            promo_log_line = (
+                f'\n<tg-emoji emoji-id="5323761960829862762">🎁</tg-emoji> Промокод: '
+                f'<b>{promo_code}</b> ({format_promo_effect(promo_type, promo_value)})'
+            )
+
         log_text = f'{emoji} Пользователь {a_link}<b>{username}</b></a> оплатил {for_log_text} на {month} месяц{suffix[month]}{add_text}!\n\n'\
         f'<tg-emoji emoji-id="5258336354642697821">⚡️</tg-emoji> Сумма оплаты: {amount} руб.\n'\
-        f'<tg-emoji emoji-id="5357069174512303778">✅</tg-emoji> Сумма с учётом комиссии: {income_amount} руб.'
+        f'<tg-emoji emoji-id="5357069174512303778">✅</tg-emoji> Сумма с учётом комиссии: {income_amount} руб.{promo_log_line}'
 
         if config.telegram.log_chat_id:
             await bot.send_message(

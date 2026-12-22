@@ -10,6 +10,7 @@ from aiogram.fsm.context import FSMContext
 
 from misc import inline_start, day_word, answer_menu_photo, errors_logging, send_to_user, _send_error_file
 from service.remna import remna
+from handlers.promo import apply_promocode_code
 
 from database import database
 from config import config
@@ -71,13 +72,34 @@ async def push(bot: Bot) -> None:
 # менюшка командная
 @router.message(CommandStart())
 @errors_logging
-async def get_start(message: Message, command: CommandObject, bot_info, state: FSMContext):
+async def get_start(message: Message, command: CommandObject, bot_info, state: FSMContext, bot: Bot):
     await state.clear()
 
-    ref_code = command.args
+    args = (command.args or "").strip()
     tg_id = message.from_user.id
     ref_from = None
     has_payed_sub = None
+
+    if args.lower().startswith("promo_"):
+        if not await database.users.get_user(tg_id) and await remna.user_name(tg_id):
+            has_payed_sub = 1
+        await database.users.create(
+            tg_id=tg_id,
+            username=message.from_user.username.lower() if message.from_user.username else None,
+            has_user_sub=has_payed_sub
+        )
+        promo_code = args[6:].strip()
+        await apply_promocode_code(
+            message=message,
+            bot=bot,
+            user_id=tg_id,
+            username=message.from_user.username or str(tg_id),
+            raw_code=promo_code,
+            state=None,
+        )
+        return
+
+    ref_code = args or None
 
     caption = f'<b><tg-emoji emoji-id="5258501105293205250">👏</tg-emoji> Вас приветствует {bot_info.first_name} !</b>\n\n<i>Выберите действие кнопками ниже</i>'
 

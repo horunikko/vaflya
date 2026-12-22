@@ -21,8 +21,7 @@ logger = logging.getLogger(__name__)
 @errors_logging
 async def admin_stop(callback: CallbackQuery):
     uuid: str = callback.data.removeprefix("admin_stop_")
-    caption = '<b>— — Отключение подписки — —</b>\n\n\n'\
-        '<tg-emoji emoji-id="5258474669769497337">❗️</tg-emoji> Безопасная остановка подписки у пользователя. '\
+    caption = '<tg-emoji emoji-id="5258474669769497337">❗️</tg-emoji> Безопасная остановка подписки у пользователя. '\
         'После отключения подписки пользователь не сможет пользоваться подпиской до того, как вы её не включите снова\n\n\n'\
         '<i>Если вы желаете отключить подписку, нажмите соответствующую кнопку</i>'
 
@@ -55,8 +54,7 @@ async def admin_disable(callback: CallbackQuery, bot: Bot):
     admin_username = callback.from_user.username if callback.from_user.username else callback.from_user.id
 
     telegram_id, username = await remna.disable_user(uuid)
-    caption = '<b>— — Отключение подписки — —</b>\n\n\n'\
-        f'<tg-emoji emoji-id="5260416304224936047">✅</tg-emoji> Подписка {username} была успешно приостановлена!'
+    caption = f'<tg-emoji emoji-id="5260416304224936047">✅</tg-emoji> Подписка {username} была успешно приостановлена!'
 
     builder = InlineKeyboardBuilder()
     builder.button(
@@ -72,8 +70,7 @@ async def admin_disable(callback: CallbackQuery, bot: Bot):
         reply_markup=builder.adjust(1).as_markup()
     )
 
-    text = '<b>— — Уведомление — —</b>\n\n\n'\
-        f'<tg-emoji emoji-id="5258474669769497337">❗️</tg-emoji> Ваша подписка {username} была приостановлена! По возникшим вопросам обращайтесь в тех поддержку!'
+    text = f'<tg-emoji emoji-id="5258474669769497337">❗️</tg-emoji> Ваша подписка {username} была приостановлена! По возникшим вопросам обращайтесь в тех поддержку!'
     
     await send_to_user(bot=bot, user=telegram_id, text=text, kb=notification_kb())
     logger.info(f"Подписка {username} была успешно приостановлена админом {admin_username}!")
@@ -98,8 +95,7 @@ async def admin_traffic(callback: CallbackQuery, bot: Bot):
 
 
 @router.callback_query(
-    (F.data == "admin_promocodes")
-    | F.data.startswith("admin_bulk_actions_")
+    F.data.startswith("admin_bulk_actions_")
     | F.data.startswith("admin_config_")
 )
 @errors_logging
