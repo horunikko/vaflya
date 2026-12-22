@@ -3,12 +3,12 @@ import logging
 from aiogram import Router, F
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.fsm.context import FSMContext
-from aiogram.types import FSInputFile
 from aiogram.types import CallbackQuery
+from aiogram.types import InlineKeyboardMarkup
 
 from . import admin, config as admin_config, misc, users, notify
 from config import config
-from handlers.misc import errors_logging, get_random_photo
+from misc import errors_logging, answer_menu_photo
 
 router = Router()
 router.message.filter(F.from_user.id.in_(config.telegram.admin_ids))
@@ -81,8 +81,8 @@ async def admin_menu(callback: CallbackQuery, state: FSMContext):
     await callback.answer(cache_time=1)
     await callback.message.delete()
 
-    await callback.message.answer_photo(
-        photo=FSInputFile(get_random_photo()),
+    await answer_menu_photo(
+        callback.message,
         caption='<i>Выберите действие кнопками ниже</i>',
         reply_markup=admin_kb(),
         parse_mode='HTML'
