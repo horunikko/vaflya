@@ -5,7 +5,7 @@ from aiogram import Bot
 
 from config import config
 from service.nalog import create_simple_receipt
-from handlers.misc import day_word, suffix, send_to_user, _send_error_file
+from misc import day_word, suffix, send_to_user, _send_error_file
 from service.remna import remna
 from database import database
 

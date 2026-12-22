@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 from remnawave import RemnawaveSDK
@@ -7,18 +8,25 @@ from remnawave.exceptions.general import NotFoundError, UnauthorizedError
 from config import config
 from database import database
 
-from handlers.misc import UserStats
+from misc import UserStats
 
 logger = logging.getLogger(__name__)
 
 
 INF = '<tg-emoji emoji-id="5271934788037517525">♾️</tg-emoji>'
 
+TRAFFIC_STRATEGY_LABELS = {
+    "DAY": "день",
+    "WEEK": "неделю",
+    "MONTH": "месяц",
+    "MONTH_ROLLING": "месяц (от создания подписки)",
+}
+
 def _emoji(emoji_id: str, fallback: str) -> str:
     return f'<tg-emoji emoji-id="{emoji_id}">{fallback}</tg-emoji>'
 
 
-def _to_gb(value: int) -> float:
+def _to_gb(value: int) -> float | str:
     return round(value / 1024 ** 3, 2)
 
 
@@ -106,6 +114,16 @@ class Remnawave:
 
         expire_time = INF if user.expire_at.year >= 2099 else user.expire_at.strftime('%d.%m.%Y')
 
+        strategy = getattr(user.traffic_limit_strategy, "value", user.traffic_limit_strategy)
+        traffic_period = TRAFFIC_STRATEGY_LABELS.get(strategy)
+        traffic_limit = f"{_to_gb(user.traffic_limit_bytes)}ГБ" if user.traffic_limit_bytes else INF
+        period_traffic_line = (
+            f'{_emoji("5258330865674494479", "⚡️")} Трафик за {traffic_period}: '
+            f'<b>{_to_gb(user.used_traffic_bytes)}ГБ из {traffic_limit}</b>\n'
+            if traffic_period
+            else ""
+        )
+
         text = (
             f"{status} {user.username}\n"
             "<blockquote expandable>"
@@ -116,8 +134,10 @@ class Remnawave:
 
             f'{_emoji("5258508428212445001", "📱")} Количество устройств: <b>{int(hwid.total)}</b>/{devices}\n\n'
 
-            f'{_emoji("5258330865674494479", "⚡️")} Трафик <i>(месяц/всё время)</i>: '
-            f'<b>{_to_gb(user.used_traffic_bytes)}ГБ / {_to_gb(user.lifetime_used_traffic_bytes)}ГБ</b>'
+            f"{period_traffic_line}"
+            f'{_emoji("5258391025281408576", "📈")} Трафик за всё время: '
+            f'<b>{_to_gb(user.lifetime_used_traffic_bytes)}ГБ</b>'
+
             "</blockquote>\n\n"
         )
 
@@ -145,11 +165,10 @@ class Remnawave:
             responce = await self.sdk.users.get_users_stream(telegram_id=str(tg_id)) 
             users = responce.users
 
-        res: list[UserStats] = []
-        for user in users:
-            res.append(await self._text_user_stats(user))
+        if not users:
+            return []
 
-        return res
+        return list(await asyncio.gather(*(self._text_user_stats(user) for user in users)))
 
 
     async def get_tg_id_by_rw_id(self, rw_id: int | str) -> int | None:

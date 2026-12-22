@@ -31,7 +31,7 @@ class Users:
         has_user_sub: int | None = None
     ) -> None:
         """Создаёт запись о пользователе в бд, либо обновляет его"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
 
             await db.execute("""
             INSERT INTO users (
@@ -66,7 +66,7 @@ class Users:
 
     async def get_user(self, telegram_id: int) -> UserModel | None:
         """Возвращает данные пользователя по telegram_id"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
 
             db.row_factory = aiosqlite.Row
 
@@ -89,7 +89,7 @@ class Users:
 
     async def activate_sub(self, telegram_id: int) -> None:
         """Делает запись в поле пользователя о получении первой платной подписки"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
 
             await db.execute("""
                 UPDATE users
@@ -103,7 +103,7 @@ class Users:
         
     async def has_payed_sub(self, telegram_id: int) -> bool: 
         """Возвращает True, если у пользователя была/есть платная подписка"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
 
             async with db.execute(""" 
                 SELECT has_payed_sub
@@ -117,7 +117,7 @@ class Users:
 
     async def referral_from_by_ref_code(self, referral_code: str) -> int | None:
         """Возвращает telegram_id владельца referral_code"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
 
             async with db.execute("""
                 SELECT telegram_id
@@ -132,7 +132,7 @@ class Users:
 
     async def referral_from(self, telegram_id: int) -> int | None:
         """Возвращает referral_from по telegram_id"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
 
             async with db.execute("""
                 SELECT referral_from
@@ -147,7 +147,7 @@ class Users:
 
     async def update_ref_count(self, telegram_id: int, count: int | None = 1) -> None:
         """Обновляет количество пришедших людей по рефке у юзера"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
 
             await db.execute("""
                 UPDATE users
@@ -161,7 +161,7 @@ class Users:
     
     async def get_username(self, telegram_id: int) -> str | None:
         """Возвращает username по telegram_id"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
 
             async with db.execute("""
                 SELECT username
@@ -176,7 +176,7 @@ class Users:
     
     async def get_telegram_id(self, username: str) -> int | None:
         """Возвращает telegram_id по username"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
 
             async with db.execute("""
                 SELECT telegram_id
@@ -190,7 +190,7 @@ class Users:
             
 
     async def delete_user(self, telegram_id: int) -> None:
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
             await db.execute(
                 "DELETE FROM users WHERE telegram_id = ?",
                 (telegram_id,)
@@ -201,7 +201,7 @@ class Users:
     async def iter_payed_user_ids(self, batch_size: int = 100) -> AsyncIterator[int]:
         last_id = 0
         while True:
-            async with aiosqlite.connect(self.database.path) as db:
+            async with self.database.connect() as db:
                 async with db.execute(
                     "SELECT telegram_id FROM users "
                     "WHERE has_payed_sub = 1 AND telegram_id > ? "

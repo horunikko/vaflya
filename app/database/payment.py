@@ -1,6 +1,3 @@
-import aiosqlite
-
-
 class Payment:
     def __init__(self, database):
         self.database = database
@@ -8,7 +5,7 @@ class Payment:
 
     async def record_create(self, payment_id: str) -> None:
         """Создаёт запись в бд при создании платежа пользователем"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
 
             await db.execute("""
                 INSERT OR IGNORE INTO payments (payment_id)
@@ -21,7 +18,7 @@ class Payment:
     async def is_processed(self, payment_id: str) -> bool:
         """Возвращает True если платёж уже прошёл.
         Нужно для предотвращения повторной выдачи/продления подписки"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
 
             async with db.execute("""
                 SELECT processed
@@ -36,7 +33,7 @@ class Payment:
     async def try_start_processing(self, payment_id: str) -> bool:
         """Атомарно переводит платёж из статуса pending (0) в processing (2).
         Возвращает True, если захват успешен, иначе False (уже обрабатывается или обработан)."""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
             await db.execute("BEGIN IMMEDIATE")
             await db.execute("""
                 INSERT OR IGNORE INTO payments (payment_id, processed)
@@ -55,7 +52,7 @@ class Payment:
 
     async def reset_processing(self, payment_id: str) -> None:
         """Возвращает платёж из статуса processing (2) в pending (0) при ошибке обработки"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
             await db.execute("""
                 UPDATE payments
                 SET processed = 0
@@ -66,7 +63,7 @@ class Payment:
 
     async def mark_processed(self, payment_id: str) -> None:
         """Помечает платёж выполненным"""
-        async with aiosqlite.connect(self.database.path) as db:
+        async with self.database.connect() as db:
 
             await db.execute("""
                 UPDATE payments

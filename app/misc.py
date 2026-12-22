@@ -8,7 +8,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from aiogram import Bot
-from aiogram.types import InlineKeyboardMarkup, FSInputFile, BufferedInputFile
+from aiogram.types import InlineKeyboardMarkup, FSInputFile, BufferedInputFile, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 
@@ -189,13 +189,30 @@ def sub_action(users: list[str], tg_id: int | str, admin: bool | None = False) -
 async def send_to_user(bot: Bot, user: int | str, text: str, kb: InlineKeyboardMarkup):
     """Функция отправки юзеру сообщения по его айди, тексту и клавиатуре"""
     try:
-        await bot.send_photo(
-            chat_id=str(user),
-            photo=FSInputFile(get_random_photo()),
-            caption=text,
-            reply_markup=kb,
-            parse_mode='HTML'
-        )
+        photo_path = get_random_photo()
+        photo = get_photo_input(photo_path)
+        try:
+            sent = await bot.send_photo(
+                chat_id=str(user),
+                photo=photo,
+                caption=text,
+                reply_markup=kb,
+                parse_mode='HTML'
+            )
+        except TelegramBadRequest:
+            if not isinstance(photo, str):
+                raise
+            _photo_file_id_cache.pop((photo_path, os.path.getmtime(photo_path)), None)
+            photo = FSInputFile(photo_path)
+            sent = await bot.send_photo(
+                chat_id=str(user),
+                photo=photo,
+                caption=text,
+                reply_markup=kb,
+                parse_mode='HTML'
+            )
+        if isinstance(photo, FSInputFile):
+            cache_photo_file_id(photo_path, sent)
 
     except TelegramForbiddenError:
         logger.info(f"Пользователь {user} заблокировал бота")
@@ -250,6 +267,57 @@ def get_random_photo() -> str:
 
     file = random.choice(files)
     return os.path.join(photos_dir, file)
+
+
+_photo_file_id_cache: dict[tuple[str, float], str] = {}
+
+
+def get_photo_input(path: str) -> str | FSInputFile:
+    """Возвращает закэшированный Telegram file_id или FSInputFile для загрузки"""
+    key = (path, os.path.getmtime(path))
+    cached = _photo_file_id_cache.get(key)
+    if cached:
+        return cached
+    return FSInputFile(path)
+
+
+def cache_photo_file_id(path: str, sent_message) -> None:
+    """Сохраняет Telegram file_id отправленного фото в кэш"""
+    if sent_message and getattr(sent_message, "photo", None):
+        key = (path, os.path.getmtime(path))
+        _photo_file_id_cache[key] = sent_message.photo[-1].file_id
+
+
+async def answer_menu_photo(
+    message: Message,
+    caption: str,
+    reply_markup: InlineKeyboardMarkup | None = None,
+    parse_mode: str = "HTML"
+):
+    """Отправляет случайное фото меню с кэшированием Telegram file_id"""
+    photo_path = get_random_photo()
+    photo = get_photo_input(photo_path)
+    try:
+        sent = await message.answer_photo(
+            photo=photo,
+            caption=caption,
+            parse_mode=parse_mode,
+            reply_markup=reply_markup
+        )
+    except TelegramBadRequest:
+        if not isinstance(photo, str):
+            raise
+        _photo_file_id_cache.pop((photo_path, os.path.getmtime(photo_path)), None)
+        photo = FSInputFile(photo_path)
+        sent = await message.answer_photo(
+            photo=photo,
+            caption=caption,
+            parse_mode=parse_mode,
+            reply_markup=reply_markup
+        )
+    if isinstance(photo, FSInputFile):
+        cache_photo_file_id(photo_path, sent)
+    return sent
 
 
 def read_file(file: str) -> str | None:

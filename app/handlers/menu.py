@@ -2,13 +2,13 @@ import asyncio
 import logging
 
 from aiogram import F, Router, Bot
-from aiogram.types import Message, CallbackQuery, FSInputFile
+from aiogram.types import Message, CallbackQuery
 from aiogram.filters import CommandStart, CommandObject
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.utils.formatting import TextMention, Text
 from aiogram.fsm.context import FSMContext
 
-from handlers.misc import inline_start, day_word, get_random_photo, errors_logging, send_to_user, _send_error_file
+from misc import inline_start, day_word, answer_menu_photo, errors_logging, send_to_user, _send_error_file
 from service.remna import remna
 
 from database import database
@@ -117,8 +117,8 @@ async def get_start(message: Message, command: CommandObject, bot_info, state: F
         has_user_sub=has_payed_sub
     )
 
-    await message.answer_photo(
-        photo=FSInputFile(get_random_photo()),
+    await answer_menu_photo(
+        message,
         caption=caption,
         parse_mode='HTML',
         reply_markup=inline_start(message.from_user.id)

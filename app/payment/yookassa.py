@@ -6,11 +6,26 @@ from uuid import uuid4
 from database import database
 from config import config
 
-from handlers.misc import suffix, price_list
+from misc import suffix, price_list
 
 
 logger = logging.getLogger(__name__)
 YOOKASSA_API_URL = "https://api.yookassa.ru/v3/payments"
+_session: aiohttp.ClientSession | None = None
+
+
+def get_session() -> aiohttp.ClientSession:
+    global _session
+    if _session is None or _session.closed:
+        _session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10))
+    return _session
+
+
+async def close_session() -> None:
+    global _session
+    if _session is not None and not _session.closed:
+        await _session.close()
+    _session = None
 
 
 async def create_payment(
@@ -50,29 +65,27 @@ async def create_payment(
         "Content-Type": "application/json"
     }
 
-    timeout = aiohttp.ClientTimeout(total=10)
+    session = get_session()
+    for i in range(10):
+        try:
+            async with session.post(
+                YOOKASSA_API_URL,
+                json=payload,
+                headers=headers
+            ) as response:
+                response_data = await response.json()
 
-    async with aiohttp.ClientSession(timeout=timeout) as session:
-        for i in range(10):
-            try:
-                async with session.post(
-                    YOOKASSA_API_URL,
-                    json=payload,
-                    headers=headers
-                ) as response:
-                    response_data = await response.json()
+                if response.status not in (200, 201):
+                    logger.error(
+                        f"Ошибка YooKassa: {response.status} | {response_data}")
 
-                    if response.status not in (200, 201):
-                        logger.error(
-                            f"Ошибка YooKassa: {response.status} | {response_data}")
-
-                        raise Exception(f"Ошибка юкассы: {response_data}")
-                    break
-            except TimeoutError:
-                if i < 9:
-                    logger.info(f"Таймаут, попытка {i + 1}, пробуем снова")
-                else:
-                    raise TimeoutError("Таймаут. Скорее всего, проблема в вашем сервере💀")
+                    raise Exception(f"Ошибка юкассы: {response_data}")
+                break
+        except TimeoutError:
+            if i < 9:
+                logger.info(f"Таймаут, попытка {i + 1}, пробуем снова")
+            else:
+                raise TimeoutError("Таймаут. Скорее всего, проблема в вашем сервере💀")
 
     logger.info(f"Сформирован платёж {response_data['id']} пользователем {username}")
     await database.payment.record_create(response_data['id'])

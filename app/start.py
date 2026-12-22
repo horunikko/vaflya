@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 
 from rich import box
@@ -31,6 +32,7 @@ UPDATE_URL_CHECK = "https://raw.githubusercontent.com/horunikko/Vaflya/main/vers
 from handlers.menu import push
 from database import database
 from payment.webhook import yookassa_webhook
+from payment.yookassa import close_session as close_yookassa_session
 from config import config
 from service.remna import remna
 
@@ -45,16 +47,18 @@ dp.include_router(handler_router)
 dp.include_router(admin_router)
 
 
-async def start_webhook(bot):
+async def start_webhook(bot) -> web.AppRunner:
     app = web.Application()
     app["bot"] = bot
 
+    app.router.add_get("/health", lambda _: web.Response(text="ok"))
     app.router.add_post("/yookassa/webhook", yookassa_webhook)
     runner = web.AppRunner(app)
 
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 8080)
     await site.start()
+    return runner
 
 
 async def check_updates() -> str | None:
@@ -106,30 +110,45 @@ def start_message(
 
 
 async def main():
+    push_task: asyncio.Task | None = None
+    runner: web.AppRunner | None = None
+
     try:
-        dp["bot_info"] = await bot.get_me()
-    except TelegramUnauthorizedError:
-        logger.error("Невалидный конфиг телеграм-бота!")
-        return
+        try:
+            dp["bot_info"] = await bot.get_me()
+        except TelegramUnauthorizedError:
+            logger.error("Невалидный конфиг телеграм-бота!")
+            return
 
-    panel_version = await remna.get_version()
-    if panel_version is None:
-        return
-    
-    await database.init_db()
+        panel_version = await remna.get_version()
+        if panel_version is None:
+            return
+        
+        await database.init_db()
 
-    asyncio.create_task(push(bot))
-    await start_webhook(bot)
+        push_task = asyncio.create_task(push(bot))
+        runner = await start_webhook(bot)
 
-    bot_last_version = await check_updates()
+        bot_last_version = await check_updates()
 
-    start_message(
-        bot_name=dp["bot_info"].first_name,
-        panel_version=panel_version,
-        bot_version=bot_last_version
-    )
+        start_message(
+            bot_name=dp["bot_info"].first_name,
+            panel_version=panel_version,
+            bot_version=bot_last_version
+        )
 
-    await dp.start_polling(bot)
+        await dp.start_polling(bot)
+    finally:
+        if push_task is not None:
+            push_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await push_task
+
+        if runner is not None:
+            await runner.cleanup()
+
+        await close_yookassa_session()
+        await bot.session.close()
 
 
 if __name__ == '__main__':

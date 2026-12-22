@@ -7,7 +7,7 @@ from lib.nalogo import Client
 from lib.nalogo import UnauthorizedException
 
 from config import config
-from handlers.misc import suffix, price_list, _send_error_file
+from misc import suffix, price_list, _send_error_file
 
 
 logger = logging.getLogger(__name__)

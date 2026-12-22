@@ -3,7 +3,7 @@ from aiogram import F, Router, Bot
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup
 
-from handlers.misc import choose_action, day_word, sub_action, suffix, price_list, errors_logging, UserStats
+from misc import choose_action, day_word, sub_action, suffix, price_list, errors_logging, UserStats
 
 from service.remna import remna
 from payment.yookassa import create_payment
@@ -14,6 +14,7 @@ from config import config
 
 logger = logging.getLogger(__name__)
 router = Router()
+_trial_in_progress: set[int] = set()
 
 
 # главное меню подписок по кнопке Подписки
@@ -466,46 +467,59 @@ async def test_period(callback: CallbackQuery, bot: Bot):
         await callback.answer(text='Пробный период сейчас недоступен!', show_alert=True)
         return
 
-    tg_id = str(callback.from_user.id)
-    username = callback.from_user.username if callback.from_user.username else tg_id
-    sub = await remna.create_user(
-        username=username, 
-        tg_id=tg_id, 
-        days=config.subscription.trial_days, 
-        traffic=config.subscription.trial_traffic,
-        device_limit=config.subscription.trial_devices,
-        squad_uuid=config.subscription.trial_squad_uuid
-    )
+    user_id = callback.from_user.id
+    if user_id in _trial_in_progress:
+        await callback.answer(text='Пробный период уже активируется, подождите...')
+        return
 
-    builder = InlineKeyboardBuilder()
-    builder.button(
-        text='Инструкция', 
-        callback_data='manual', 
-        style='primary', 
-        icon_custom_emoji_id='5258328383183396223'
-    )
-    builder.button(
-        text='В меню', 
-        callback_data='menu', 
-        icon_custom_emoji_id='5257963315258204021'
-    )
-    await callback.answer(cache_time=1)
-    await callback.message.edit_caption(
-        caption=f"Пробный период на {config.subscription.trial_days} {day_word(config.subscription.trial_days)} активирован!\n\n"
-        f"<tg-emoji emoji-id='5260416304224936047'>✅</tg-emoji> Ваша подписка:\n\n{sub}",
-        parse_mode='HTML',
-        reply_markup=builder.adjust(1).as_markup()
-    )
-    a_link = f'<a href="tg://user?id={username}">' if username.isdigit() else f'<a href="tg://resolve?domain={username}">'
-    emoji = '<tg-emoji emoji-id="5258258882022612173">⌛️</tg-emoji>'
+    _trial_in_progress.add(user_id)
+    try:
+        tg_id = str(user_id)
+        if await remna.user_name(tg_id=tg_id):
+            await callback.answer(text='У вас уже есть подписка, пробный период недоступен!', show_alert=True)
+            return
 
-    log_text = f'{emoji} Пользователь {a_link}<b>{username}</b></a> активировал пробный период на {config.subscription.trial_days} {day_word(config.subscription.trial_days)}!'
-    
-    if config.telegram.log_chat_id:
+        username = callback.from_user.username if callback.from_user.username else tg_id
+        sub = await remna.create_user(
+            username=username, 
+            tg_id=tg_id, 
+            days=config.subscription.trial_days, 
+            traffic=config.subscription.trial_traffic,
+            device_limit=config.subscription.trial_devices,
+            squad_uuid=config.subscription.trial_squad_uuid
+        )
+
+        builder = InlineKeyboardBuilder()
+        builder.button(
+            text='Инструкция', 
+            callback_data='manual', 
+            style='primary', 
+            icon_custom_emoji_id='5258328383183396223'
+        )
+        builder.button(
+            text='В меню', 
+            callback_data='menu', 
+            icon_custom_emoji_id='5257963315258204021'
+        )
+        await callback.answer(cache_time=1)
+        await callback.message.edit_caption(
+            caption=f"Пробный период на {config.subscription.trial_days} {day_word(config.subscription.trial_days)} активирован!\n\n"
+            f"<tg-emoji emoji-id='5260416304224936047'>✅</tg-emoji> Ваша подписка:\n\n{sub}",
+            parse_mode='HTML',
+            reply_markup=builder.adjust(1).as_markup()
+        )
+        a_link = f'<a href="tg://user?id={username}">' if username.isdigit() else f'<a href="tg://resolve?domain={username}">'
+        emoji = '<tg-emoji emoji-id="5258258882022612173">⌛️</tg-emoji>'
+
+        log_text = f'{emoji} Пользователь {a_link}<b>{username}</b></a> активировал пробный период на {config.subscription.trial_days} {day_word(config.subscription.trial_days)}!'
+        
+        if config.telegram.log_chat_id:
             await bot.send_message(
                 chat_id=config.telegram.log_chat_id,
                 message_thread_id=config.telegram.log_trial_topic_id,
                 text=log_text,
                 parse_mode='HTML'
             )
-    logger.info(f"Пробная подписка на {config.subscription.trial_days} {day_word(config.subscription.trial_days)} успешно выдана пользователю {username}")
+        logger.info(f"Пробная подписка на {config.subscription.trial_days} {day_word(config.subscription.trial_days)} успешно выдана пользователю {username}")
+    finally:
+        _trial_in_progress.discard(user_id)

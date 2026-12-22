@@ -4,7 +4,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.types import CallbackQuery
 
 from config import config
-from handlers.misc import day_word, errors_logging
+from misc import day_word, errors_logging
 from database import database
 
 
