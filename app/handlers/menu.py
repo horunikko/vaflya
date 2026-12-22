@@ -101,7 +101,7 @@ async def get_start(message: Message, command: CommandObject, bot_info, state: F
 
     ref_code = args or None
 
-    caption = f'<b><tg-emoji emoji-id="5258501105293205250">👏</tg-emoji> Вас приветствует {bot_info.first_name} !</b>\n\n<i>Выберите действие кнопками ниже</i>'
+    caption = f'<b><tg-emoji emoji-id="5258011861273551368">👏</tg-emoji> Вас приветствует {bot_info.first_name} !</b>\n\n<i>Выберите действие кнопками ниже</i>'
 
     if ref_code and config.subscription.ref_bonus_days:
         if await database.users.has_payed_sub(tg_id):
@@ -164,7 +164,7 @@ async def cb_menu(callback: CallbackQuery, bot_info, state: FSMContext):
         has_user_sub=has_payed_sub
     )
 
-    caption = f'<b><tg-emoji emoji-id="5258501105293205250">👏</tg-emoji> Вас приветствует {bot_info.first_name} !</b>\n\n<i>Выберите действие кнопками ниже</i>'
+    caption = f'<b><tg-emoji emoji-id="5258011861273551368">👏</tg-emoji> Вас приветствует {bot_info.first_name} !</b>\n\n<i>Выберите действие кнопками ниже</i>'
 
     await callback.answer(cache_time=1)
     await callback.message.edit_caption(

@@ -102,7 +102,7 @@ async def _build_promo_card(promo_id: int, bot_username: str):
     caption = (
         f"<tg-emoji emoji-id='{icon}'>ℹ️</tg-emoji> Промокод: <b>{promo.code}</b>\n"
         f"<blockquote>"
-        f"<tg-emoji emoji-id='5258165702707125574'>✨</tg-emoji> Промокод даёт {effect}\n"
+        f"<tg-emoji emoji-id='5258185631355378853'>✨</tg-emoji> Промокод даёт {effect}\n"
         f"<tg-emoji emoji-id='5260341314095947411'>✅</tg-emoji> Использований: <b>{_format_limit(promo.used_count, promo.max_uses)}</b>\n\n"
         f"<tg-emoji emoji-id='5258071638628377037'>❌</tg-emoji> Срок действия: <b>{format_msk_dt(promo.expires_at)}</b>\n"
         f"<tg-emoji emoji-id='5260416304224936047'>ℹ️</tg-emoji> Создан: <i>{format_msk_dt(promo.created_at)}</i>"
@@ -185,7 +185,7 @@ async def _show_confirm_prompt(target: CallbackQuery | Message, state: FSMContex
     caption = (
         f"Промокод: <b>{code}</b>\n"
         f"<blockquote>"
-        f"<tg-emoji emoji-id='5258165702707125574'>✨</tg-emoji> Промокод даёт {format_promo_effect(promo_type, value)}\n"
+        f"<tg-emoji emoji-id='5258185631355378853'>✨</tg-emoji> Промокод даёт {format_promo_effect(promo_type, value)}\n"
         f"<tg-emoji emoji-id='5260341314095947411'>✅</tg-emoji> Лимит активаций: <b>{'Безлимит' if max_uses is None else max_uses}</b>\n"
         f"<tg-emoji emoji-id='5258071638628377037'>❌</tg-emoji> Срок действия: <b>{format_msk_dt(expires_at)}</b>"
         f"{extra}</blockquote>\n\n"

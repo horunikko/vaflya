@@ -108,7 +108,7 @@ async def apply_promocode_code(
             message,
             caption=(
                 f'<tg-emoji emoji-id="5260726538302660868">✅</tg-emoji> Промокод <b>{promo.code}</b> применён!\n\n'
-                f'<tg-emoji emoji-id="5323761960829862762">✨</tg-emoji> Промокод даёт {effect}\n'
+                f'<tg-emoji emoji-id="5258185631355378853">✨</tg-emoji> Промокод даёт {effect}\n'
                 f'Бонус применится при следующей оплате подписки!{note}'
             ),
             parse_mode='HTML',
