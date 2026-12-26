@@ -135,37 +135,45 @@ class Remnawave:
         else:
             devices = user.hwid_device_limit
 
-        is_active = user.status.lower() == 'active'
-        status = _emoji("5260416304224936047", "✅") if is_active else _emoji("5260342697075416641", "❌")
-
         expire_time = INF if user.expire_at.year >= 2099 else user.expire_at.strftime('%d.%m.%Y')
 
-        strategy = getattr(user.traffic_limit_strategy, "value", user.traffic_limit_strategy)
-        traffic_period = TRAFFIC_STRATEGY_LABELS.get(strategy)
-        traffic_limit = f"{_to_gb(user.traffic_limit_bytes)}ГБ" if user.traffic_limit_bytes else INF
-        period_traffic_line = (
-            f'{_emoji("5258330865674494479", "⚡️")} Трафик за {traffic_period}: '
-            f'<b>{_to_gb(user.used_traffic_bytes)}ГБ из {traffic_limit}</b>\n'
-            if traffic_period
-            else ""
-        )
+        if user.status.lower() == 'expired':
+            status = _emoji("5260342697075416641", "❌")
+            text = (
+                f"{status} {user.username}\n"
+                "<blockquote expandable>"
+                f"Подписка истекла {expire_time}"
+                "</blockquote>\n\n"
+            )
+        else:
+            status = _emoji("5260416304224936047", "✅")
 
-        text = (
-            f"{status} {user.username}\n"
-            "<blockquote expandable>"
-            f'{_emoji("5260730055880876557", "🔗")} Ссылка на подписку: '
-            f'<code>{user.subscription_url}</code> <i>(нажмите, чтобы скопировать)</i>\n\n'
+            strategy = getattr(user.traffic_limit_strategy, "value", user.traffic_limit_strategy)
+            traffic_period = TRAFFIC_STRATEGY_LABELS.get(strategy)
+            traffic_limit = f"{_to_gb(user.traffic_limit_bytes)}ГБ" if user.traffic_limit_bytes else INF
+            period_traffic_line = (
+                f'{_emoji("5258330865674494479", "⚡️")} Трафик за {traffic_period}: '
+                f'<b>{_to_gb(user.used_traffic_bytes)}ГБ из {traffic_limit}</b>\n'
+                if traffic_period
+                else ""
+            )
 
-            f'{_emoji("5199457120428249992", "📆")} Дата истечения подписки: {expire_time}\n\n'
+            text = (
+                f"{status} {user.username}\n"
+                "<blockquote expandable>"
+                f'{_emoji("5260730055880876557", "🔗")} Ссылка на подписку: '
+                f'<code>{user.subscription_url}</code> <i>(нажмите, чтобы скопировать)</i>\n\n'
 
-            f'{_emoji("5258508428212445001", "📱")} Количество устройств: <b>{int(hwid.total)}</b>/{devices}\n\n'
+                f'{_emoji("5199457120428249992", "📆")} Дата истечения подписки: {expire_time}\n\n'
 
-            f"{period_traffic_line}"
-            f'{_emoji("5258391025281408576", "📈")} Трафик за всё время: '
-            f'<b>{_to_gb(user.lifetime_used_traffic_bytes)}ГБ</b>'
+                f'{_emoji("5258508428212445001", "📱")} Количество устройств: <b>{int(hwid.total)}</b>/{devices}\n\n'
 
-            "</blockquote>\n\n"
-        )
+                f"{period_traffic_line}"
+                f'{_emoji("5258391025281408576", "📈")} Трафик за всё время: '
+                f'<b>{_to_gb(user.lifetime_used_traffic_bytes)}ГБ</b>'
+
+                "</blockquote>\n\n"
+            )
 
         return UserStats(
             username=user.username,
