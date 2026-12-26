@@ -192,7 +192,7 @@ async def apply_promocode_code(
         builder = InlineKeyboardBuilder()
         builder.button(
             text='Мои подписки',
-            callback_data='get_subs',
+            callback_data='subs',
             style='success',
             icon_custom_emoji_id='5258513401784573443'
         )

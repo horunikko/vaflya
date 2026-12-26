@@ -41,7 +41,6 @@ def create_manual_kb(instruction: dict) -> InlineKeyboardMarkup:
 
     return builder.adjust(1).as_markup()
 
-
 manual_kb = create_manual_kb(instruction)
 
 
@@ -82,7 +81,7 @@ async def manual_device(callback: CallbackQuery):
     builder = InlineKeyboardBuilder()
     builder.button(
         text='Мои подписки', 
-        callback_data='get_subs', 
+        callback_data='subs', 
         icon_custom_emoji_id='5226513232549664618', 
         style='success'
     )
@@ -113,6 +112,32 @@ async def info(callback: CallbackQuery):
     await callback.answer(cache_time=1)
     await callback.message.edit_caption(
         caption=info_text,
+        parse_mode='HTML',
+        reply_markup=builder.adjust(1).as_markup()
+    )
+
+
+# кнопка Прокси (работает только если указан tg_proxy)
+@router.callback_query(F.data == 'proxy')
+@errors_logging
+async def proxy(callback: CallbackQuery):
+    await callback.answer(cache_time=1)
+    builder = InlineKeyboardBuilder()
+
+    builder.button(
+        text='Подключить',
+        url=config.telegram.proxy, 
+        icon_custom_emoji_id='5323404142809467476', 
+        style='success'
+    )
+    builder.button(
+        text='Назад', 
+        callback_data='subs', 
+        icon_custom_emoji_id='5258236805890710909'
+    )
+    await callback.message.edit_caption(
+        caption=f'Наш прокси:\n\n{config.telegram.proxy}\n\n'
+        '<blockquote><tg-emoji emoji-id="5357069174512303778">✅</tg-emoji> Он полностью бесплатный, вы также можете делиться им с другими людьми!</blockquote>',
         parse_mode='HTML',
         reply_markup=builder.adjust(1).as_markup()
     )

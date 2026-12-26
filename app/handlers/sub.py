@@ -22,97 +22,44 @@ router = Router()
 _trial_in_progress: set[int] = set()
 
 
-# главное меню подписок по кнопке Подписки
-@router.callback_query(F.data == 'subs')
-@errors_logging
-async def subs_menu(callback: CallbackQuery):
-    await callback.answer(cache_time=1)
-    tg_id = str(callback.from_user.id)
-    res = await remna.user_name(tg_id=tg_id)
-
-    builder = InlineKeyboardBuilder()
-    builder.button(
-        text='Новая подписка', 
-        callback_data=f"{'is_buy' if res else 'month_'}",
-        style='success', 
-        icon_custom_emoji_id='5258362837411045098'
-    )
-    if res:
-        builder.button(
-            text='Мои подписки', 
-            callback_data='get_subs', 
-            style='primary',
-            icon_custom_emoji_id='5258513401784573443'
-        )
-    elif config.subscription.trial_days:
-        builder.button(
-            text='Пробный период', 
-            callback_data='AYS',
-            style='primary', 
-            icon_custom_emoji_id='5199457120428249992'
-        )
-
-    if config.telegram.proxy:
-        builder.button(
-            text='ТГ Прокси', 
-            callback_data='proxy', 
-            style='primary', 
-            icon_custom_emoji_id='5258073068852485953'
-        )
-
-    builder.button(
-        text='В меню', 
-        callback_data='menu', 
-        icon_custom_emoji_id='5257963315258204021'
-    )
-    await callback.message.edit_caption(
-        caption='<i>Выберите действие кнопками ниже</i>',
-        parse_mode='HTML',
-        reply_markup=builder.adjust(1).as_markup()
-    )
-
-
-# кнопка Прокси (работает только если указан tg_proxy)
-@router.callback_query(F.data == 'proxy')
-@errors_logging
-async def proxy(callback: CallbackQuery):
-    await callback.answer(cache_time=1)
-    builder = InlineKeyboardBuilder()
-
-    builder.button(
-        text='Подключить',
-        url=config.telegram.proxy, 
-        icon_custom_emoji_id='5323404142809467476', 
-        style='success'
-    )
-    builder.button(
-        text='Назад', 
-        callback_data='subs', 
-        icon_custom_emoji_id='5258236805890710909'
-    )
-    await callback.message.edit_caption(
-        caption=f'Наш прокси:\n\n{config.telegram.proxy}\n\n'
-        '<blockquote><tg-emoji emoji-id="5357069174512303778">✅</tg-emoji> Он полностью бесплатный, вы также можете делиться им с другими людьми!</blockquote>',
-        parse_mode='HTML',
-        reply_markup=builder.adjust(1).as_markup()
-    )
-
-
 # кнопка Мои подписки
-@router.callback_query(F.data == 'get_subs')
+@router.callback_query(F.data == 'subs')
 @errors_logging
 async def get_subs(callback: CallbackQuery):
     tg_id = str(callback.from_user.id)
     subs_list: list[UserStats] = await remna.user_stats(tg_id=tg_id)
+    caption = ''
 
     if not subs_list:
-        await callback.answer(
-            text='У вас нет подписок!',
-            cache_time=1
+        builder = InlineKeyboardBuilder()
+        builder.button(
+            text='Новая подписка', 
+            callback_data="month_",
+            style='success', 
+            icon_custom_emoji_id='5258362837411045098'
+        )
+
+        if config.subscription.trial_days:
+            builder.button(
+                text='Пробный период', 
+                callback_data='AYS',
+                style='primary', 
+                icon_custom_emoji_id='5199457120428249992'
+            )
+
+        builder.button(
+            text='В меню', 
+            callback_data='menu', 
+            icon_custom_emoji_id='5257963315258204021'
+        )
+
+        await callback.message.edit_caption(
+            caption="<i>Выберите действие кнопками ниже</i>",
+            parse_mode='HTML',
+            reply_markup=builder.adjust(1).as_markup()
         )
         return
 
-    caption = ''
     if len(subs_list) < 5:
         caption = caption.join(sub.text for sub in subs_list)
 
@@ -190,7 +137,7 @@ async def device_control(callback: CallbackQuery):
     )
     builder.button(
         text='Назад', 
-        callback_data='get_subs', 
+        callback_data='subs', 
         icon_custom_emoji_id='5258236805890710909'
     )
 
@@ -240,7 +187,7 @@ async def is_buy(callback: CallbackQuery):
 
     builder.button(
         text='Мои подписки', 
-        callback_data='get_subs',
+        callback_data='subs',
         style='primary', 
         icon_custom_emoji_id='5226513232549664618'
     )

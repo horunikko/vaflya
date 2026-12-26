@@ -119,7 +119,18 @@ def choose_action(
 
     builder = InlineKeyboardBuilder()
 
-    x = 1
+    x, y = 1, 1
+    back_callback = "subs"
+    if one:
+        builder.button(
+            text='Новая подписка', 
+            callback_data="is_buy",
+            style='success', 
+            icon_custom_emoji_id='5258362837411045098'
+        )
+        back_callback = "menu"
+        x += 1
+
     builder.button(
         text='Продлить',
         callback_data=f'month_{user.username}',
@@ -132,21 +143,23 @@ def choose_action(
         style='primary',
         icon_custom_emoji_id='5258508428212445001'
     )
+
     if any(instruction.values()):
-        x = 2
+        y = 2
         builder.button(
             text='Инструкция',
             callback_data='manual',
             style='primary',
             icon_custom_emoji_id='5258328383183396223'
         )
+
     builder.button(
         text='Назад',
-        callback_data=f'{"subs" if one else "get_subs"}',
+        callback_data=back_callback,
         icon_custom_emoji_id='5258236805890710909'
     )
 
-    return builder.adjust(1, x).as_markup()
+    return builder.adjust(x, y).as_markup()
 
 
 def sub_action(users: list[str], tg_id: int | str, admin: bool | None = False) -> InlineKeyboardMarkup:
@@ -163,15 +176,21 @@ def sub_action(users: list[str], tg_id: int | str, admin: bool | None = False) -
     count = len(list(builder.buttons)) - 2
 
     builder.button(
-        text="Массовые действия" if admin else "Продлить все подписки",
+        text='Новая подписка', 
+        callback_data="is_buy",
+        style='success', 
+        icon_custom_emoji_id='5258362837411045098'
+    )
+    builder.button(
+        text="Массовые действия" if admin else "Продлить все",
         callback_data=f"admin_bulk_actions_{tg_id}" if admin else f"month_${count + 2}",
         style='success',
         icon_custom_emoji_id='5258513401784573443'
     )
     builder.button(
-        text="Назад",
-        callback_data="admin_menu" if admin else "subs",
-        icon_custom_emoji_id='5258236805890710909'
+        text="В меню",
+        callback_data="admin_menu" if admin else "menu",
+        icon_custom_emoji_id='5257963315258204021'
     )
 
     rows = [2]
@@ -180,7 +199,7 @@ def sub_action(users: list[str], tg_id: int | str, admin: bool | None = False) -
         rows.append(2 if count >= 2 else 1)
         count -= 2
 
-    rows.extend([1, 1])
+    rows.extend([2, 1])
 
     return builder.adjust(*rows).as_markup()
 
@@ -398,7 +417,15 @@ def if_info(info_text) -> InlineKeyboardMarkup | None:
             icon_custom_emoji_id='5258503720928288433'
         )
     else:
-        logger.info("Кнопка 'О тарифе' отключена")
+        logger.info("Кнопка 'О сервисе' отключена")
+
+    if config.telegram.proxy:
+        kb_builder.button(
+            text='ТГ Прокси', 
+            callback_data='proxy', 
+            style='primary', 
+            icon_custom_emoji_id='5258073068852485953'
+        )
     
     if config.telegram.support_link:
         kb_builder.button(
@@ -421,15 +448,16 @@ def if_info(info_text) -> InlineKeyboardMarkup | None:
         logger.info("Кнопка 'ТГ канал' отключена")
     
     x = len(list(kb_builder.buttons))
+    if not x:
+        return None
 
     kb_builder.button(
         text='В меню', 
         callback_data='menu', 
         icon_custom_emoji_id='5257963315258204021'
     )
-    if not x:
-        return None
-    return kb_builder.adjust(max(1, x // 2)).as_markup()
+    rows = [2] * (x // 2) + ([1] if x % 2 else []) + [1]
+    return kb_builder.adjust(*rows).as_markup()
 
 
 suffix = {

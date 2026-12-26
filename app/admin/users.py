@@ -109,8 +109,6 @@ async def admin_sub(message: Message, state: FSMContext):
     caption = ''
     if len(subs_list) < 5:
         caption = caption.join(sub.text for sub in subs_list)
-    
-    usernames: str = [sub.username for sub in subs_list]
 
     # если подписок несколько
     if len(subs_list) > 1:
@@ -120,7 +118,7 @@ async def admin_sub(message: Message, state: FSMContext):
 
     else:
         text = "<i>Выберите действие:</i>"
-        kb = admin_action(usernames[0])
+        kb = admin_action(subs_list[0])
 
     await answer_menu_photo(
         message,
