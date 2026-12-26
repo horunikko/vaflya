@@ -173,17 +173,19 @@ def sub_action(users: list[str], tg_id: int | str, admin: bool | None = False) -
             style='primary',
             icon_custom_emoji_id='5260399854500191689'
         )
-    count = len(list(builder.buttons)) - 2
+    total_users = len(users)
+    count = total_users - 2
 
-    builder.button(
-        text='Новая подписка', 
-        callback_data="is_buy",
-        style='success', 
-        icon_custom_emoji_id='5258362837411045098'
-    )
+    if not admin:
+        builder.button(
+            text='Новая подписка', 
+            callback_data="is_buy",
+            style='success', 
+            icon_custom_emoji_id='5258362837411045098'
+        )
     builder.button(
         text="Массовые действия" if admin else "Продлить все",
-        callback_data=f"admin_bulk_actions_{tg_id}" if admin else f"month_${count + 2}",
+        callback_data=f"admin_bulk_actions_{tg_id}" if admin else f"month_${total_users}",
         style='success',
         icon_custom_emoji_id='5258513401784573443'
     )
@@ -199,7 +201,7 @@ def sub_action(users: list[str], tg_id: int | str, admin: bool | None = False) -
         rows.append(2 if count >= 2 else 1)
         count -= 2
 
-    rows.extend([2, 1])
+    rows.extend([1, 1] if admin else [2, 1])
 
     return builder.adjust(*rows).as_markup()
 
@@ -305,8 +307,12 @@ def format_msk_dt(iso_utc: str | None) -> str:
     return dt.astimezone(MSK_TZ).strftime("%d.%m.%Y %H:%M МСК")
 
 
+_photos_dir_cache: tuple[float, list[str]] | None = None
+
+
 def get_random_photo() -> str:
-    """Возвращает путь случайного файла из папки photos"""
+    """Возвращает путь случайного файла из папки photos (с кэшированием списка по mtime директории)"""
+    global _photos_dir_cache
     photos_dir = "app/menu_photos"
     allowed_ext = (".png", ".jpg", ".jpeg", ".webp")
 
@@ -314,10 +320,15 @@ def get_random_photo() -> str:
         logger.error("Для работы бота обязательна картинка!")
         raise FileNotFoundError("Для работы бота обязательна картинка!")
 
-    files = [
-        photo for photo in os.listdir(photos_dir)
-        if photo.lower().endswith(allowed_ext) and os.path.isfile(os.path.join(photos_dir, photo))
-    ]
+    dir_mtime = os.path.getmtime(photos_dir)
+    if _photos_dir_cache is not None and _photos_dir_cache[0] == dir_mtime:
+        files = _photos_dir_cache[1]
+    else:
+        files = [
+            photo for photo in os.listdir(photos_dir)
+            if photo.lower().endswith(allowed_ext) and os.path.isfile(os.path.join(photos_dir, photo))
+        ]
+        _photos_dir_cache = (dir_mtime, files)
 
     if not files:
         logger.error("Для работы бота обязательна картинка!")

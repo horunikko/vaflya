@@ -11,6 +11,7 @@ from misc import suffix, price_list, _send_error_file
 
 
 logger = logging.getLogger(__name__)
+_nalogo_lock = asyncio.Lock()
 
 
 async def create_simple_receipt(
@@ -38,22 +39,25 @@ async def create_simple_receipt(
     receipt_amount = amount if amount is not None else int(price_list[str(month)]) * sub_count
 
     for att in range(3):
+        need_sleep = False
         try:
-            if not await client.get_access_token():
-                await client.create_new_access_token(config.nalogo.inn, config.nalogo.password)
+            async with _nalogo_lock:
+                if not await client.get_access_token():
+                    await client.create_new_access_token(config.nalogo.inn, config.nalogo.password)
 
-            result = await client.income().create(
-                name=f"Оплата {add_text} на {month} месяц{suffix[str(month)]}. ID пользователя: {user_id}",
-                amount=receipt_amount,
-                quantity=1
-            )
+                result = await client.income().create(
+                    name=f"Оплата {add_text} на {month} месяц{suffix[str(month)]}. ID пользователя: {user_id}",
+                    amount=receipt_amount,
+                    quantity=1
+                )
             logger.info(f"Удачное формирование чека на сумму {receipt_amount}. ID пользователя: {user_id}")
             return result["approvedReceiptUuid"]
 
         except UnauthorizedException as e:
             logger.error("Токен недействителен, получаем новый...")
             try:
-                await client.create_new_access_token(config.nalogo.inn, config.nalogo.password)
+                async with _nalogo_lock:
+                    await client.create_new_access_token(config.nalogo.inn, config.nalogo.password)
             except Exception as auth_exc:
                 logger.exception("Не удалось обновить токен ФНС")
                 if att == 2:
@@ -62,7 +66,7 @@ async def create_simple_receipt(
                         bot=bot,
                         caption=f"Не удалось обновить токен ФНС (user_id={user_id}): {type(auth_exc).__name__}: {auth_exc}"
                     )
-                await asyncio.sleep(2)
+                need_sleep = True
             else:
                 if att == 2:
                     await _send_error_file(
@@ -100,6 +104,9 @@ async def create_simple_receipt(
                     bot=bot,
                     caption=f"Не удалось сформировать чек ФНС после 3 попыток (user_id={user_id}, сумма={receipt_amount}): {type(e).__name__}: {e}"
                 )
+            need_sleep = True
+
+        if need_sleep and att < 2:
             await asyncio.sleep(2)
 
     return None

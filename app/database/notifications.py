@@ -33,3 +33,31 @@ class Notification():
                 
                 row = await cursor.fetchone()
                 return row[0] if row else None
+
+
+    async def get_all_days(self) -> dict[str, int | None]:
+        """Возвращает словарь {username: notify_days} для всех записей"""
+        async with self.database.connect() as db:
+            async with db.execute(
+                "SELECT username, notify_days FROM notifications"
+            ) as cursor:
+                rows = await cursor.fetchall()
+                return {row[0]: row[1] for row in rows}
+
+
+    async def bulk_create_or_update(self, items: list[tuple[str, int | None]]) -> None:
+        """Пакетно создаёт/обновляет записи уведомлений за одну транзакцию"""
+        if not items:
+            return
+        async with self.database.connect() as db:
+            await db.executemany("""
+                INSERT INTO notifications (
+                    username,
+                    notify_days
+                )
+                VALUES (?, ?)
+
+                ON CONFLICT(username) DO UPDATE SET
+                    notify_days=excluded.notify_days
+            """, items)
+            await db.commit()

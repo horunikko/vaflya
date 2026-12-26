@@ -53,6 +53,7 @@ async def get_subs(callback: CallbackQuery):
             icon_custom_emoji_id='5257963315258204021'
         )
 
+        await callback.answer(cache_time=1)
         await callback.message.edit_caption(
             caption="<i>Выберите действие кнопками ниже</i>",
             parse_mode='HTML',
@@ -211,7 +212,7 @@ async def is_buy(callback: CallbackQuery):
     )
 
 
-def time_choose(username: str | int, active_promo: PromoModel | None = None) -> InlineKeyboardMarkup:
+def time_choose(username: str, active_promo: PromoModel | None = None) -> InlineKeyboardMarkup:
     """Клавиатура с выбором времени покупки/продления подписки"""
     callback = 'agreement_'
     sub_count = 1
@@ -303,6 +304,10 @@ async def buy_month(callback: CallbackQuery):
         username = ''
         month = full
 
+    if month not in price_list or not price_list[month]:
+        await callback.answer("Тариф недоступен", show_alert=True)
+        return
+
     active_promo = await get_valid_active_promo(callback.from_user.id)
     sub_count = int(username.removeprefix("$")) if username.startswith("$") else 1
     base_price = int(price_list[month]) * sub_count
@@ -389,34 +394,37 @@ async def upay(callback: CallbackQuery, bot_info):
     if ':' in month:
         remna_username, month = month.split(":")
 
-    attached = await database.promocodes.get_user_active_promo(user_id)
-    valid_promo: PromoModel | None = None
-    if attached:
-        valid_promo, promo_err = await database.promocodes.validate_for_user(attached.code, user_id)
-        if promo_err or not valid_promo:
-            await database.promocodes.detach_from_user(user_id)
-            builder = InlineKeyboardBuilder()
-            builder.button(
-                text='Выбрать тариф',
-                callback_data=f'month_{remna_username}',
-                style='success',
-                icon_custom_emoji_id='5258165702707125574'
-            )
-            builder.button(
-                text='В меню',
-                callback_data='menu',
-                icon_custom_emoji_id='5257963315258204021'
-            )
-            await callback.message.edit_caption(
-                caption=(
-                    f'<tg-emoji emoji-id="5260412365739925015">🚫</tg-emoji> '
-                    f'Промокод <b>{attached.code}</b> больше не действителен ({promo_err}) и был откреплён.\n\n'
-                    'Счёт не создан. Вы можете выбрать тариф повторно.'
-                ),
-                reply_markup=builder.adjust(1).as_markup(),
-                parse_mode='HTML'
-            )
-            return
+    if month not in price_list or not price_list[month]:
+        await callback.message.edit_caption(
+            caption='Выбранный тариф больше недоступен. Попробуйте выбрать тариф снова.',
+            parse_mode='HTML'
+        )
+        return
+
+    valid_promo, promo_err, detached_code = await database.promocodes.check_and_detach_active_promo(user_id)
+    if promo_err and detached_code:
+        builder = InlineKeyboardBuilder()
+        builder.button(
+            text='Выбрать тариф',
+            callback_data=f'month_{remna_username}',
+            style='success',
+            icon_custom_emoji_id='5258165702707125574'
+        )
+        builder.button(
+            text='В меню',
+            callback_data='menu',
+            icon_custom_emoji_id='5257963315258204021'
+        )
+        await callback.message.edit_caption(
+            caption=(
+                f'<tg-emoji emoji-id="5260412365739925015">🚫</tg-emoji> '
+                f'Промокод <b>{detached_code}</b> больше не действителен ({promo_err}) и был откреплён.\n\n'
+                'Счёт не создан. Вы можете выбрать тариф повторно.'
+            ),
+            reply_markup=builder.adjust(1).as_markup(),
+            parse_mode='HTML'
+        )
+        return
 
     effective_return_url = config.yookassa.return_url or f"tg://resolve?domain={bot_info.username}"
 
@@ -531,7 +539,7 @@ async def test_period(callback: CallbackQuery, bot: Bot):
             parse_mode='HTML',
             reply_markup=builder.adjust(1).as_markup()
         )
-        a_link = f'<a href="tg://user?id={username}">' if username.isdigit() else f'<a href="tg://resolve?domain={username}">'
+        a_link = f'<a href="tg://user?id={user_id}">' if username.isdigit() else f'<a href="tg://resolve?domain={username}">'
         emoji = '<tg-emoji emoji-id="5258258882022612173">⌛️</tg-emoji>'
 
         log_text = f'{emoji} Пользователь {a_link}<b>{username}</b></a> активировал пробный период на {config.subscription.trial_days} {day_word(config.subscription.trial_days)}!'

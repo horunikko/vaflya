@@ -23,13 +23,7 @@ class PromoStates(StatesGroup):
 async def get_valid_active_promo(user_id: int) -> PromoModel | None:
     """Возвращает прикреплённый к пользователю промокод, если он ещё валиден.
     Если истёк / отключён / исчерпан / уже использован — автоматически открепляет."""
-    attached = await database.promocodes.get_user_active_promo(user_id)
-    if not attached:
-        return None
-    promo, err = await database.promocodes.validate_for_user(attached.code, user_id)
-    if err or not promo:
-        await database.promocodes.detach_from_user(user_id)
-        return None
+    promo, _, _ = await database.promocodes.check_and_detach_active_promo(user_id)
     return promo
 
 

@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
+import httpx
 from remnawave import RemnawaveSDK
 from remnawave.models import CreateUserBodyDto, UpdateUserBodyDto, DeleteUserAllHwidDeviceRequestDto, UserResponseDto
 from remnawave.exceptions.general import NotFoundError, UnauthorizedError
@@ -26,7 +27,7 @@ def _emoji(emoji_id: str, fallback: str) -> str:
     return f'<tg-emoji emoji-id="{emoji_id}">{fallback}</tg-emoji>'
 
 
-def _to_gb(value: int) -> float | str:
+def _to_gb(value: int) -> float:
     return round(value / 1024 ** 3, 2)
 
 
@@ -42,11 +43,32 @@ class Remnawave:
         )
 
 
-    async def get_version(self) -> str:
-        try:
-            return (await self.sdk.system.get_metadata()).version
-        except UnauthorizedError:
-            logger.error("Невалидный токен панели!")
+    async def close(self) -> None:
+        """Закрывает HTTP-клиент Remnawave SDK"""
+        client = getattr(self.sdk, "_client", None)
+        if client is not None and not client.is_closed:
+            await client.aclose()
+
+
+    async def get_version(self) -> str | None:
+        for attempt in range(5):
+            try:
+                return (await self.sdk.system.get_metadata()).version
+            except UnauthorizedError:
+                logger.error("Невалидный токен панели!")
+                return None
+            except httpx.HTTPError as e:
+                if attempt < 4:
+                    logger.warning(
+                        f"Ошибка подключения к Remnawave ({type(e).__name__}: {e}), "
+                        f"попытка {attempt + 1}/5..."
+                    )
+                    await asyncio.sleep(2)
+                else:
+                    logger.error(
+                        f"Не удалось подключиться к Remnawave после 5 попыток: {type(e).__name__}: {e}"
+                    )
+        return None
 
 
     async def expire_day(self, notify_days: list[int] | None, end_notify: bool = False) -> dict[int, list[dict[str, str]]]:
@@ -61,6 +83,8 @@ class Remnawave:
             return {}
 
         result: dict[int, list[dict[str, str]]] = {day: [] for day in days_list}
+        notified_map = await database.notifications.get_all_days()
+        updates: list[tuple[str, int]] = []
         now = datetime.now(timezone.utc)
         
         while True:
@@ -72,7 +96,7 @@ class Remnawave:
                 if not user.telegram_id:
                     continue
 
-                sub_days = await database.notifications.get_days(user.username)
+                sub_days = notified_map.get(user.username)
                 final_day = None
                 
                 for day in days_list:
@@ -82,10 +106,12 @@ class Remnawave:
                 
                 if final_day is not None and (sub_days is None or final_day < sub_days):
                     result[final_day].append({"tg_id": user.telegram_id, "username": user.username})
-                    await database.notifications.create_or_update(username=user.username, notify_days=final_day)
+                    notified_map[user.username] = final_day
+                    updates.append((user.username, final_day))
 
             start += 25
-        
+
+        await database.notifications.bulk_create_or_update(updates)
         return result
 
 
@@ -182,7 +208,7 @@ class Remnawave:
         return int(user.telegram_id) if user.telegram_id is not None else None
         
 
-    async def user_name(self, tg_id: str | int) -> dict[str, str]:
+    async def user_name(self, tg_id: str | int) -> list[str]:
         """Возвращает список значений username всех подписок по tg_id"""
         responce = await self.sdk.users.get_users_stream(telegram_id=str(tg_id))
         return [user.username for user in responce.users]
@@ -271,17 +297,18 @@ class Remnawave:
         return user.username
 
 
-    async def delete_user(self, username: str) -> str:
+    async def delete_user(self, username: str) -> int | None:
         """Удаление сабки пользователя"""
         user = await self.sdk.users.get_user_by_username(username=username)
         await self.sdk.users.delete_user(user.id)
         return user.telegram_id
 
 
-    async def disable_user(self, rw_id: int) -> str:
+    async def disable_user(self, username: str) -> tuple[int | None, str]:
         """Отключение сабки пользователя"""
-        user = await self.sdk.users.disable_user(rw_id)
-        return user.telegram_id, user.username
+        user = await self.sdk.users.get_user_by_username(username=username)
+        disabled = await self.sdk.users.disable_user(user.id)
+        return disabled.telegram_id, disabled.username
 
 remna = Remnawave(
     token=config.remnawave.token,

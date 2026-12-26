@@ -67,12 +67,15 @@ async def admin_notify_text(message: Message, state: FSMContext):
 
 
 async def _copy_with_retry(bot: Bot, tg_id: int, chat_id: int, message_id: int) -> None:
-    """Копирует сообщение, при flood control ждёт и повторяет один раз."""
-    try:
-        await bot.copy_message(chat_id=tg_id, from_chat_id=chat_id, message_id=message_id)
-    except TelegramRetryAfter as e:
-        await asyncio.sleep(e.retry_after)
-        await bot.copy_message(chat_id=tg_id, from_chat_id=chat_id, message_id=message_id)
+    """Копирует сообщение, при flood control ждёт и повторяет до 3 раз."""
+    for attempt in range(3):
+        try:
+            await bot.copy_message(chat_id=tg_id, from_chat_id=chat_id, message_id=message_id)
+            return
+        except TelegramRetryAfter as e:
+            if attempt == 2:
+                raise
+            await asyncio.sleep(e.retry_after + 0.1)
 
 
 @router.callback_query(F.data == "admin_notify_confirm")
@@ -89,24 +92,40 @@ async def notify_confirm_handler(callback: CallbackQuery, state: FSMContext, bot
         await callback.answer("Сообщение не найдено!", show_alert=True)
         return
 
+    await callback.answer(cache_time=1)
     await callback.message.edit_text(text="Рассылка запущена!")
     logger.info("Начинаем рассылку")
+
+    sent = 0
+    blocked = 0
+    failed = 0
 
     async for tg_id in database.users.iter_payed_user_ids():
         if tg_id == my_id:
             continue
         try:
             await _copy_with_retry(bot, tg_id, chat_id, message_id)
+            sent += 1
 
         except TelegramForbiddenError:
+            blocked += 1
             logger.info(f"Пользователь {tg_id} заблокировал бота")
 
         except Exception as e:
+            failed += 1
             logger.error(f"Ошибка рассылки пользователю {tg_id}: {e}")
+
+        await asyncio.sleep(0.05)
 
     await state.clear()
 
     await callback.message.edit_text(
-        text="Рассылка завершена!",
+        text=(
+            "Рассылка завершена!\n\n"
+            f"Доставлено: <b>{sent}</b>\n"
+            f"Заблокировали бота: <b>{blocked}</b>\n"
+            f"Ошибки: <b>{failed}</b>"
+        ),
+        parse_mode="HTML",
         reply_markup=admin_back(has_caption=False)
     )

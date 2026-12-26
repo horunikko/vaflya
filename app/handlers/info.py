@@ -3,11 +3,10 @@ import logging
 from aiogram import F, Router
 from aiogram.types import CallbackQuery
 from aiogram.types import InlineKeyboardMarkup
-from aiogram.exceptions import TelegramBadRequest
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from config import config
-from misc import instruction, errors_logging, info_kb, read_file, info_text
+from misc import instruction, errors_logging, info_kb, info_text
 
 logger = logging.getLogger(__name__)
 router = Router()

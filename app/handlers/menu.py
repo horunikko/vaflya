@@ -5,7 +5,6 @@ from aiogram import F, Router, Bot
 from aiogram.types import Message, CallbackQuery
 from aiogram.filters import CommandStart, CommandObject
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-from aiogram.utils.formatting import TextMention, Text
 from aiogram.fsm.context import FSMContext
 
 from misc import inline_start, day_word, answer_menu_photo, errors_logging, send_to_user, _send_error_file
@@ -69,6 +68,19 @@ async def push(bot: Bot) -> None:
         await asyncio.sleep(3600)
 
 
+async def _sync_user(tg_id: int, username: str | None, referral_from: int | None = None) -> None:
+    """Создаёт или обновляет запись пользователя в БД, сохраняя флаг существующей подписки из Remnawave."""
+    has_payed_sub = None
+    if not await database.users.get_user(tg_id) and await remna.user_name(tg_id):
+        has_payed_sub = 1
+    await database.users.create(
+        tg_id=tg_id,
+        username=username.lower() if username else None,
+        referral_from=referral_from,
+        has_user_sub=has_payed_sub
+    )
+
+
 # менюшка командная
 @router.message(CommandStart())
 @errors_logging
@@ -78,16 +90,9 @@ async def get_start(message: Message, command: CommandObject, bot_info, state: F
     args = (command.args or "").strip()
     tg_id = message.from_user.id
     ref_from = None
-    has_payed_sub = None
 
     if args.lower().startswith("promo_"):
-        if not await database.users.get_user(tg_id) and await remna.user_name(tg_id):
-            has_payed_sub = 1
-        await database.users.create(
-            tg_id=tg_id,
-            username=message.from_user.username.lower() if message.from_user.username else None,
-            has_user_sub=has_payed_sub
-        )
+        await _sync_user(tg_id=tg_id, username=message.from_user.username)
         promo_code = args[6:].strip()
         await apply_promocode_code(
             message=message,
@@ -129,15 +134,7 @@ async def get_start(message: Message, command: CommandObject, bot_info, state: F
                 )
         await asyncio.sleep(1.5)
 
-    if not await database.users.get_user(tg_id) and await remna.user_name(tg_id):
-        has_payed_sub = 1
-
-    await database.users.create(
-        tg_id=tg_id, 
-        username=message.from_user.username.lower() if message.from_user.username else None,
-        referral_from=ref_from,
-        has_user_sub=has_payed_sub
-    )
+    await _sync_user(tg_id=tg_id, username=message.from_user.username, referral_from=ref_from)
 
     await answer_menu_photo(
         message,
@@ -152,17 +149,7 @@ async def get_start(message: Message, command: CommandObject, bot_info, state: F
 async def cb_menu(callback: CallbackQuery, bot_info, state: FSMContext):
     await state.clear()
 
-    tg_id = callback.from_user.id
-    has_payed_sub = None
-
-    if not await database.users.get_user(tg_id) and await remna.user_name(tg_id):
-        has_payed_sub = 1
-    
-    await database.users.create(
-        tg_id=callback.from_user.id,
-        username=callback.from_user.username.lower() if callback.from_user.username else None,
-        has_user_sub=has_payed_sub
-    )
+    await _sync_user(tg_id=callback.from_user.id, username=callback.from_user.username)
 
     caption = f'<b><tg-emoji emoji-id="5258011861273551368">👏</tg-emoji> Вас приветствует {bot_info.first_name} !</b>\n\n<i>Выберите действие кнопками ниже</i>'
 

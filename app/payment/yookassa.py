@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import logging
 import aiohttp
@@ -83,26 +84,25 @@ async def create_payment(
     }
 
     session = get_session()
-    for i in range(10):
+    for i in range(3):
         try:
             async with session.post(
                 YOOKASSA_API_URL,
                 json=payload,
                 headers=headers
             ) as response:
-                response_data = await response.json()
-
                 if response.status not in (200, 201):
-                    logger.error(
-                        f"Ошибка YooKassa: {response.status} | {response_data}")
-
-                    raise Exception(f"Ошибка юкассы: {response_data}")
+                    body = await response.text()
+                    logger.error(f"Ошибка YooKassa: {response.status} | {body}")
+                    raise Exception(f"Ошибка юкассы ({response.status}): {body}")
+                response_data = await response.json()
                 break
-        except TimeoutError:
-            if i < 9:
-                logger.info(f"Таймаут, попытка {i + 1}, пробуем снова")
+        except (TimeoutError, aiohttp.ClientError) as e:
+            if i < 2:
+                logger.info(f"Ошибка соединения с YooKassa ({type(e).__name__}), попытка {i + 1}/3, пробуем снова")
+                await asyncio.sleep(1)
             else:
-                raise TimeoutError("Таймаут. Скорее всего, проблема в вашем сервере💀")
+                raise TimeoutError("Таймаут. Скорее всего, проблема в вашем сервере💀") from e
 
     logger.info(f"Сформирован платёж {response_data['id']} пользователем {username}")
     await database.payment.record_create(response_data['id'])

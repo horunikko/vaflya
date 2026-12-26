@@ -148,6 +148,7 @@ async def main():
             await runner.cleanup()
 
         await close_yookassa_session()
+        await remna.close()
         await bot.session.close()
 
 

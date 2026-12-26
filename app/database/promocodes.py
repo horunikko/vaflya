@@ -43,19 +43,6 @@ class PromoModel(BaseModel):
         return self.is_active and not self.is_expired(now_utc) and not self.is_exhausted()
 
 
-class PromoUsageModel(BaseModel):
-    telegram_id: int
-    username: str | None
-    payment_id: str | None
-    used_at: str
-
-
-class PromoStatsModel(BaseModel):
-    promo: PromoModel
-    attached_count: int
-    recent_usages: list[PromoUsageModel]
-
-
 def _row_to_promo(row: aiosqlite.Row) -> PromoModel:
     return PromoModel(
         id=row["id"],
@@ -143,16 +130,28 @@ class Promocodes:
             return [_row_to_promo(r) for r in rows], total
 
     async def get_summary(self) -> dict[str, int]:
-        now = datetime.now(timezone.utc)
+        now_iso = datetime.now(timezone.utc).isoformat()
         async with self.database.connect() as db:
-            db.row_factory = aiosqlite.Row
-            async with db.execute("SELECT * FROM promocodes") as cursor:
-                rows = await cursor.fetchall()
-        promos = [_row_to_promo(r) for r in rows]
+            async with db.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    COALESCE(SUM(CASE
+                        WHEN is_active = 1
+                         AND (max_uses IS NULL OR used_count < max_uses)
+                         AND (expires_at IS NULL OR julianday(expires_at) > julianday(?))
+                        THEN 1 ELSE 0
+                    END), 0) AS active,
+                    COALESCE(SUM(used_count), 0) AS total_usages
+                FROM promocodes
+                """,
+                (now_iso,),
+            ) as cursor:
+                row = await cursor.fetchone()
         return {
-            "total": len(promos),
-            "active": sum(1 for p in promos if p.is_usable(now)),
-            "total_usages": sum(p.used_count for p in promos),
+            "total": row[0],
+            "active": row[1],
+            "total_usages": row[2],
         }
 
     async def set_active(self, promo_id: int, is_active: bool) -> None:
@@ -168,49 +167,6 @@ class Promocodes:
             await db.execute("DELETE FROM promocodes WHERE id = ?", (promo_id,))
             await db.commit()
 
-    async def get_stats(self, promo_id: int, recent_limit: int = 5) -> PromoStatsModel | None:
-        async with self.database.connect() as db:
-            db.row_factory = aiosqlite.Row
-            async with db.execute("SELECT * FROM promocodes WHERE id = ?", (promo_id,)) as cursor:
-                promo_row = await cursor.fetchone()
-            if not promo_row:
-                return None
-            promo = _row_to_promo(promo_row)
-
-            async with db.execute(
-                "SELECT COUNT(*) FROM user_active_promos WHERE promo_id = ?",
-                (promo_id,),
-            ) as cursor:
-                attached_count = (await cursor.fetchone())[0]
-
-            async with db.execute(
-                """
-                SELECT pu.telegram_id, u.username, pu.payment_id, pu.used_at
-                FROM promo_usages pu
-                LEFT JOIN users u ON u.telegram_id = pu.telegram_id
-                WHERE pu.promo_id = ?
-                ORDER BY pu.id DESC
-                LIMIT ?
-                """,
-                (promo_id, recent_limit),
-            ) as cursor:
-                usage_rows = await cursor.fetchall()
-
-            recent_usages = [
-                PromoUsageModel(
-                    telegram_id=r["telegram_id"],
-                    username=r["username"],
-                    payment_id=r["payment_id"],
-                    used_at=r["used_at"],
-                )
-                for r in usage_rows
-            ]
-            return PromoStatsModel(
-                promo=promo,
-                attached_count=attached_count,
-                recent_usages=recent_usages,
-            )
-
     async def has_used(self, promo_id: int, telegram_id: int) -> bool:
         async with self.database.connect() as db:
             async with db.execute(
@@ -220,18 +176,84 @@ class Promocodes:
                 return (await cursor.fetchone()) is not None
 
     async def validate_for_user(self, code: str, telegram_id: int) -> tuple[PromoModel | None, str | None]:
-        promo = await self.get_by_code(code)
-        if not promo:
+        norm_code = code.strip().upper()
+        if not norm_code:
             return None, "Промокод не найден"
+        async with self.database.connect() as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                """
+                SELECT
+                    p.*,
+                    EXISTS(
+                        SELECT 1 FROM promo_usages pu
+                        WHERE pu.promo_id = p.id AND pu.telegram_id = ?
+                    ) AS already_used
+                FROM promocodes p
+                WHERE p.code = ? COLLATE NOCASE
+                """,
+                (telegram_id, norm_code),
+            ) as cursor:
+                row = await cursor.fetchone()
+        if not row:
+            return None, "Промокод не найден"
+        promo = _row_to_promo(row)
         if not promo.is_active:
             return None, "Промокод отключён"
         if promo.is_expired():
             return None, "Срок действия промокода истёк"
-        if await self.has_used(promo.id, telegram_id):
+        if bool(row["already_used"]):
             return None, "Вы уже использовали этот промокод"
         if promo.is_exhausted():
             return None, "Лимит активаций промокода исчерпан"
         return promo, None
+
+    async def check_and_detach_active_promo(
+        self, telegram_id: int
+    ) -> tuple[PromoModel | None, str | None, str | None]:
+        """Проверяет прикреплённый промокод пользователя за одно соединение.
+        Возвращает (valid_promo, error_reason, detached_code).
+        Если промокод невалиден — открепляет его сразу."""
+        async with self.database.connect() as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                """
+                SELECT
+                    p.*,
+                    EXISTS(
+                        SELECT 1 FROM promo_usages pu
+                        WHERE pu.promo_id = p.id AND pu.telegram_id = uap.telegram_id
+                    ) AS already_used
+                FROM user_active_promos uap
+                JOIN promocodes p ON p.id = uap.promo_id
+                WHERE uap.telegram_id = ?
+                """,
+                (telegram_id,),
+            ) as cursor:
+                row = await cursor.fetchone()
+            if not row:
+                return None, None, None
+
+            promo = _row_to_promo(row)
+            err: str | None = None
+            if not promo.is_active:
+                err = "Промокод отключён"
+            elif promo.is_expired():
+                err = "Срок действия промокода истёк"
+            elif bool(row["already_used"]):
+                err = "Вы уже использовали этот промокод"
+            elif promo.is_exhausted():
+                err = "Лимит активаций промокода исчерпан"
+
+            if err is not None:
+                await db.execute(
+                    "DELETE FROM user_active_promos WHERE telegram_id = ?",
+                    (telegram_id,),
+                )
+                await db.commit()
+                return None, err, promo.code
+
+            return promo, None, None
 
     async def attach_to_user(self, telegram_id: int, promo_id: int) -> None:
         attached_at = datetime.now(timezone.utc).isoformat()

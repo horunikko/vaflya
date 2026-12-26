@@ -90,11 +90,10 @@ async def _generate_unique_code() -> str:
 
 
 async def _build_promo_card(promo_id: int, bot_username: str):
-    stats = await database.promocodes.get_stats(promo_id, recent_limit=5)
-    if not stats:
+    promo = await database.promocodes.get_by_id(promo_id)
+    if not promo:
         return None, None
 
-    promo = stats.promo
     icon = _promo_status_info(promo)
     effect = format_promo_effect(promo.promo_type, promo.value)
     deep_link = f"https://t.me/{bot_username}?start=promo_{promo.code}"

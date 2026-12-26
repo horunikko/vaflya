@@ -15,21 +15,6 @@ class Payment:
             await db.commit()
 
 
-    async def is_processed(self, payment_id: str) -> bool:
-        """Возвращает True если платёж уже прошёл.
-        Нужно для предотвращения повторной выдачи/продления подписки"""
-        async with self.database.connect() as db:
-
-            async with db.execute("""
-                SELECT processed
-                FROM payments
-                WHERE payment_id = ?
-            """, (payment_id,)) as cursor:
-                row = await cursor.fetchone()
-            
-            return bool(row and row[0] == 1)
-
-
     async def try_start_processing(self, payment_id: str) -> bool:
         """Атомарно переводит платёж из статуса pending (0) в processing (2).
         Возвращает True, если захват успешен, иначе False (уже обрабатывается или обработан)."""

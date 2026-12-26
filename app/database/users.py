@@ -130,21 +130,6 @@ class Users:
                 return row[0] if row else None
 
 
-    async def referral_from(self, telegram_id: int) -> int | None:
-        """Возвращает referral_from по telegram_id"""
-        async with self.database.connect() as db:
-
-            async with db.execute("""
-                SELECT referral_from
-                FROM users
-                WHERE telegram_id = ?
-            """, (telegram_id,)) as cursor:
-
-                row = await cursor.fetchone()
-
-                return int(row[0]) if row and row[0] is not None else None
-
-
     async def update_ref_count(self, telegram_id: int, count: int | None = 1) -> None:
         """Обновляет количество пришедших людей по рефке у юзера"""
         async with self.database.connect() as db:
@@ -187,15 +172,6 @@ class Users:
                 row = await cursor.fetchone()
 
                 return row[0] if row else None
-            
-
-    async def delete_user(self, telegram_id: int) -> None:
-        async with self.database.connect() as db:
-            await db.execute(
-                "DELETE FROM users WHERE telegram_id = ?",
-                (telegram_id,)
-            )
-            await db.commit()
 
 
     async def iter_payed_user_ids(self, batch_size: int = 100) -> AsyncIterator[int]:

@@ -178,12 +178,12 @@ class Subscription(BaseSettings):
 
 
     @field_validator('base_squad_uuid', mode='before')
-    def is_uuid(value: str):
+    def is_uuid(cls, value: str):
         try:
             UUID(value)
             return value
         except (ValueError, TypeError):
-            return False
+            raise ValueError(f"Некорректный UUID в SUB_BASE_SQUAD_UUID: {value}")
 
 
     @model_validator(mode='after')

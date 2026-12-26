@@ -12,7 +12,6 @@ from handlers.promo import get_valid_active_promo
 
 logger = logging.getLogger(__name__)
 router = Router()
-ref_bonus_days = config.subscription.ref_bonus_days
 
 
 async def render_bonus_menu(callback: CallbackQuery, state: FSMContext | None = None):
@@ -84,6 +83,7 @@ async def ref_system_menu(callback: CallbackQuery, state: FSMContext):
 @errors_logging
 async def ref_manual(callback: CallbackQuery):
     await callback.answer(cache_time=1)
+    ref_bonus_days = config.subscription.ref_bonus_days
 
     builder = InlineKeyboardBuilder()
     if await database.users.has_payed_sub(callback.from_user.id):
@@ -114,7 +114,14 @@ async def ref_manual(callback: CallbackQuery):
 @errors_logging
 async def ref_stats(callback: CallbackQuery, bot_info):
     await callback.answer(cache_time=1)
+    ref_bonus_days = config.subscription.ref_bonus_days
     user = await database.users.get_user(callback.from_user.id)
+    if user is None:
+        await database.users.create(
+            tg_id=callback.from_user.id,
+            username=callback.from_user.username.lower() if callback.from_user.username else None
+        )
+        user = await database.users.get_user(callback.from_user.id)
 
     ref_url = f'https://t.me/{bot_info.username}?start={user.referral_code}'
     bonus_days = ref_bonus_days * user.referral_count

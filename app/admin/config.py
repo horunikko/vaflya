@@ -36,7 +36,7 @@ async def admin_menu(callback: CallbackQuery, state: FSMContext):
     )
     builder.button(
         text='Подписка',
-        callback_data='admin_config',
+        callback_data='admin_config_sub',
         icon_custom_emoji_id='5258096772776991776',
         style='primary'
     )
@@ -64,7 +64,6 @@ async def admin_menu(callback: CallbackQuery, state: FSMContext):
         callback_data='admin_menu', 
         icon_custom_emoji_id='5257963315258204021'
     )
-    builder.adjust(1, 2, 2, 1, 1).as_markup()
 
     await callback.answer(cache_time=1)
     await callback.message.edit_caption(

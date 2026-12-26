@@ -69,42 +69,29 @@ async def yookassa_webhook(request: web.Request):
         ref_bonus_days = 0
         promo_bonus_days = promo_value if (promo_type == "bonus_days" and promo_value) else 0
         sub_count = 1
-        subs: list[str] = []
+        ref_subs: list[str] = []
 
         user = await database.users.get_user(user_id)
+        has_payed_sub = bool(user and user.has_payed_sub)
+        should_grant_ref = bool(
+            user and user.referral_from and config.subscription.ref_bonus_days and not has_payed_sub
+        )
 
         emoji = '<tg-emoji emoji-id="5258165702707125574">⭐️</tg-emoji>'
 
-        if user.referral_from and config.subscription.ref_bonus_days and not user.has_payed_sub:
+        if should_grant_ref:
             ref_bonus_days = config.subscription.ref_bonus_days
-            subs = await remna.user_name(user.referral_from)
-
-            for ref_username in subs:
-                await remna.update_user(
-                    username=ref_username,
-                    days=ref_bonus_days
-                )
-
-            await database.users.update_ref_count(user.referral_from)
-
-            text = f'Вы получили {ref_bonus_days} {day_word(ref_bonus_days)} ко всем вашим подпискам за пользователя {username}'
-
-            await send_to_user(
-                bot=bot,
-                user=user.referral_from,
-                text=text, 
-                kb=ref_kb
-            )
+            ref_subs = await remna.user_name(user.referral_from)
 
         total_bonus_days = ref_bonus_days + promo_bonus_days
 
         log_parts: list[str] = []
         add_parts: list[str] = []
-        if ref_bonus_days and subs:
-            log_parts.append(f" + {ref_bonus_days} {day_word(ref_bonus_days)} за пользователя {subs[0]}")
+        if ref_bonus_days and ref_subs:
+            log_parts.append(f" + {ref_bonus_days} {day_word(ref_bonus_days)} за пользователя {ref_subs[0]}")
             add_parts.append(
                 f" + {ref_bonus_days} {day_word(ref_bonus_days)} за пользователя "
-                f"<a href='tg://user?id={user.referral_from}'>{subs[0]}</a>"
+                f"<a href='tg://user?id={user.referral_from}'>{ref_subs[0]}</a>"
             )
         elif ref_bonus_days:
             log_parts.append(f" + {ref_bonus_days} {day_word(ref_bonus_days)} по реферальной программе")
@@ -132,40 +119,58 @@ async def yookassa_webhook(request: web.Request):
             for_log_text = 'подписку'
 
         else:
-            usernames = []
+            usernames: list[str] = []
             one = True
 
-            if user.has_payed_sub:
+            if has_payed_sub:
                 emoji = '<tg-emoji emoji-id="5258185631355378853">⭐️</tg-emoji>'
 
             if remna_username.startswith("$"):
                 one = False
                 sub_count = int(remna_username.removeprefix("$"))
-                for us_name in await remna.user_name(tg_id=user_id):
-                    usernames.append(us_name)
+                current_subs = await remna.user_name(tg_id=user_id)
+                usernames = current_subs[:sub_count]
             else:
                 usernames.append(remna_username)
 
-            for remna_username in usernames:
-                sub_name = await remna.update_user(
-                    username=remna_username,
+            if not usernames:
+                logger.warning(
+                    f"У пользователя {username} ({user_id}) не найдено подписок для массового продления "
+                    f"(payment_id={payment_id}), создаём новую подписку"
+                )
+                sub = await remna.create_user(
+                    username=username,
+                    tg_id=str(user_id),
                     month=int(month),
                     days=total_bonus_days,
                     traffic=config.subscription.base_traffic,
                     device_limit=config.subscription.base_devices,
                     squad_uuid=config.subscription.base_squad_uuid
                 )
-                await database.notifications.create_or_update(username=remna_username, notify_days=None)
+                text = f"Ваша подписка на {month} месяц{suffix[month]}{log_add_text}:\n\n{sub}"
+                for_log_text = 'подписку'
+            else:
+                sub_name = usernames[-1]
+                for target_username in usernames:
+                    sub_name = await remna.update_user(
+                        username=target_username,
+                        month=int(month),
+                        days=total_bonus_days,
+                        traffic=config.subscription.base_traffic,
+                        device_limit=config.subscription.base_devices,
+                        squad_uuid=config.subscription.base_squad_uuid
+                    )
+                    await database.notifications.create_or_update(username=target_username, notify_days=None)
+                    
+                    text = f"Подписка {sub_name} продлена на {month} месяц{suffix[month]}{log_add_text}!"
+                    logger.info(text)
                 
-                text = f"Подписка {sub_name} продлена на {month} месяц{suffix[month]}{log_add_text}!"
-                logger.info(text)
-            
-            for_log_text = f'продление подписки {sub_name}'
+                for_log_text = f'продление подписки {sub_name}'
 
-            if not one:
-                text = f"Ваши подписки продлены на {month} месяц{suffix[month]}{log_add_text}!"
-                emoji = '<tg-emoji emoji-id="5280962371207077415">💎</tg-emoji>'
-                for_log_text = f'продление {sub_count} подписок'
+                if not one:
+                    text = f"Ваши подписки продлены на {month} месяц{suffix[month]}{log_add_text}!"
+                    emoji = '<tg-emoji emoji-id="5280962371207077415">💎</tg-emoji>'
+                    for_log_text = f'продление {len(usernames)} подписок'
 
         if promo_id is not None:
             await database.promocodes.record_payment_usage(
@@ -177,6 +182,38 @@ async def yookassa_webhook(request: web.Request):
         await database.users.activate_sub(user_id)
         await database.payment.mark_processed(payment_id)
         processed_ok = True
+
+        if should_grant_ref:
+            try:
+                for ref_username in ref_subs:
+                    await remna.update_user(
+                        username=ref_username,
+                        days=ref_bonus_days
+                    )
+
+                await database.users.update_ref_count(user.referral_from)
+
+                ref_text = f'Вы получили {ref_bonus_days} {day_word(ref_bonus_days)} ко всем вашим подпискам за пользователя {username}'
+                await send_to_user(
+                    bot=bot,
+                    user=user.referral_from,
+                    text=ref_text,
+                    kb=ref_kb
+                )
+            except Exception as ref_err:
+                logger.exception(
+                    f"Ошибка начисления реферального бонуса пользователю {user.referral_from} "
+                    f"(payment_id={payment_id})"
+                )
+                await _send_error_file(
+                    ref_err,
+                    bot=bot,
+                    caption=(
+                        f"Ошибка начисления реф. бонуса "
+                        f"(referrer={user.referral_from}, buyer={user_id}, payment_id={payment_id}): "
+                        f"{type(ref_err).__name__}: {ref_err}"
+                    )
+                )
 
         await send_to_user(
             bot=bot,
