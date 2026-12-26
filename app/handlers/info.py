@@ -132,7 +132,7 @@ async def proxy(callback: CallbackQuery):
     )
     builder.button(
         text='Назад', 
-        callback_data='subs', 
+        callback_data='info_menu',
         icon_custom_emoji_id='5258236805890710909'
     )
     await callback.message.edit_caption(
